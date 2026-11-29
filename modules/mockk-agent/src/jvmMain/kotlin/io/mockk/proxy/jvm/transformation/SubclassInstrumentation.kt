@@ -38,8 +38,20 @@ internal class SubclassInstrumentation(
     private val handlers: MockHandlerMap,
     private val byteBuddy: ByteBuddy,
 ) {
-    private val bootstrapMonitor = Any()
     private val proxyClassCache = TypeCache<CacheKey>(TypeCache.Sort.WEAK)
+
+    /**
+     * Proxy generation runs entirely inside the monitor handed to [proxyClassCache.findOrInsert]:
+     * Byte Buddy wraps the resolver in `synchronized (monitor)`, and the resolver defines the
+     * generated proxy class, which runs every registered transformer. Passing the mocked type's
+     * class loader keeps the app class loader monitor locked across all of that, and a
+     * transformer that synchronizes on the class loader itself (AspectJ's LTW `Aj.preProcess`
+     * does) deadlocks against another weaving thread holding the weaver lock only while waiting
+     * for the class loader monitor (#1237). A MockK-owned monitor keeps the same
+     * single-generation-per-key guarantee - the cache re-checks inside the synchronized block -
+     * without ever holding the class loader monitor across the generation.
+     */
+    private val generationMonitor = Any()
     private lateinit var interceptor: JvmMockKProxyInterceptor
     private lateinit var delegateInterceptor: JvmMockKDelegateProxyInterceptor
 
@@ -143,7 +155,7 @@ internal class SubclassInstrumentation(
     ): Class<T> {
         val key = CacheKey(clazz, interfaces.toSet())
         val classLoader = clazz.classLoader
-        val monitor = classLoader ?: bootstrapMonitor
+        val monitor = generationMonitor
 
         return proxyClassCache.findOrInsert(
             classLoader,
@@ -188,7 +200,7 @@ internal class SubclassInstrumentation(
 
         val key = CacheKey(clazz, extraInterfaces.toSet() + primaryInterface, delegate = true)
         val classLoader = clazz.classLoader
-        val monitor = classLoader ?: bootstrapMonitor
+        val monitor = generationMonitor
 
         return proxyClassCache.findOrInsert(
             classLoader,
