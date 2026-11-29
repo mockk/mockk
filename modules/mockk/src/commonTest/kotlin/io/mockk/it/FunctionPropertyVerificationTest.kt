@@ -4,6 +4,9 @@ import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.excludeRecords
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.spyk
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlin.jvm.JvmName
 import kotlin.test.Test
@@ -19,6 +22,45 @@ class FunctionPropertyVerificationTest {
         val renamedCallback: (Int) -> Int = { it }
 
         fun getFactoryCallback(): (Int) -> Int = callback
+    }
+
+    private object FunctionsObject {
+        val callback: (Int) -> Int = { it }
+    }
+
+    @Test
+    fun zeroInvocationsAllowsReadingFunctionPropertyOnSpy() {
+        val spy = spyk(Functions())
+        assertEquals(3, spy.callback(3))
+        clearMocks(spy)
+
+        verifyFunctionPropertyInvocations { spy.callback }
+    }
+
+    @Test
+    fun zeroInvocationsAllowsReadingFunctionPropertyOnObjectMock() {
+        mockkObject(FunctionsObject)
+        try {
+            verifyFunctionPropertyInvocations { FunctionsObject.callback }
+        } finally {
+            unmockkObject(FunctionsObject)
+        }
+    }
+
+    private fun verifyFunctionPropertyInvocations(readCallback: () -> (Int) -> Int) {
+        every { readCallback()(any()) } returns 10
+        val callback = readCallback()
+
+        verify(exactly = 1) { readCallback() }
+        verify(exactly = 0) { readCallback()(any()) }
+
+        assertEquals(10, callback(1))
+        val error =
+            assertFailsWith<AssertionError> {
+                verify(exactly = 0) { readCallback()(any()) }
+            }
+        assertContains(error.message.orEmpty().substringBefore('\n'), ".invoke(")
+        verify(exactly = 0) { readCallback()(2) }
     }
 
     @Test
