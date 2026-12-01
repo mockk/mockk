@@ -29,6 +29,47 @@ class VerificationAcknowledgeTest {
 
     val mock = mockk<MockCls>()
 
+    @Test
+    fun `matching mock arguments leaves no unverified equals calls`() {
+        val first = mockk<MockCls>()
+        val second = mockk<MockCls>()
+        val lookup = mockk<(MockCls) -> Int>()
+        every { lookup(first) } returns 1
+        every { lookup(second) } returns 2
+
+        assertEquals(1, lookup(first))
+        verify { lookup(first) }
+        confirmVerified(lookup, first, second)
+    }
+
+    @Test
+    fun `argument matching honors stubbed equals and records explicit calls`() {
+        val actual = mockk<MockCls>()
+        val expected = mockk<MockCls>()
+        val lookup = mockk<(MockCls) -> Int>()
+        every { actual.equals(any()) } returns true
+        every { lookup(expected) } returns 1
+
+        assertEquals(1, lookup(actual))
+        confirmVerified(actual)
+        actual.equals(expected)
+        verify(exactly = 1) { actual.equals(expected) }
+        confirmVerified(actual)
+    }
+
+    @Test
+    fun `equals calls are recorded after an argument comparison throws`() {
+        val actual = mockk<MockCls>()
+        val expected = mockk<MockCls>()
+        val lookup = mockk<(MockCls) -> Int>()
+        every { actual.equals(any()) } throws IllegalStateException("comparison failed")
+        every { lookup(expected) } returns 1
+
+        assertFailsWith<IllegalStateException> { lookup(actual) }
+        assertFailsWith<IllegalStateException> { actual.equals(expected) }
+        verify(exactly = 1) { actual.equals(expected) }
+    }
+
     private fun doCalls1() {
         every { mock.op(5) } returns 1
         every { mock.op(6) } returns 2

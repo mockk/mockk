@@ -1,5 +1,6 @@
 package io.mockk.impl.recording.states
 
+import io.mockk.EqMatcher
 import io.mockk.InternalPlatformDsl.toStr
 import io.mockk.Invocation
 import io.mockk.MockKGateway.VerificationParameters
@@ -16,6 +17,9 @@ open class AnsweringState(
 
     override fun call(invocation: Invocation): Any? {
         val stub = recorder.stubRepo.stubFor(invocation.self)
+        if (invocation.method.isEquals() && EqMatcher.isComparingArguments) {
+            return stub.answer(invocation)
+        }
         try {
             // The recording is interposed by the stub after its capture slots are filled, so
             // verify(timeout) never observes the call before its captured arguments exist

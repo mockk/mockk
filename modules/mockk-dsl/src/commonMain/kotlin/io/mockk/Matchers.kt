@@ -25,7 +25,7 @@ data class EqMatcher<in T : Any>(
                     false
                 } else {
                     val unboxedArg = InternalPlatformDsl.unboxChar(arg).boxedValue
-                    InternalPlatformDsl.deepEquals(unboxedArg, value)
+                    matchesValue(unboxedArg, value)
                 }
             }
         return if (inverse) !result else result
@@ -39,6 +39,28 @@ data class EqMatcher<in T : Any>(
         } else {
             "${if (inverse) "nonEq" else "eq"}(${value.toStr()})"
         }
+
+    companion object {
+        // A primitive array keeps the per-thread value independent of the application's class loader.
+        private val comparisonDepth = InternalPlatformDsl.threadLocal { IntArray(1) }
+
+        /** Whether an equality matcher is comparing arguments on the current thread. */
+        val isComparingArguments: Boolean get() = comparisonDepth.value[0] != 0
+
+        private fun matchesValue(
+            actual: Any?,
+            expected: Any?,
+        ): Boolean {
+            if (actual === expected) return true
+            val depth = comparisonDepth.value
+            depth[0]++
+            return try {
+                InternalPlatformDsl.deepEquals(actual, expected)
+            } finally {
+                depth[0]--
+            }
+        }
+    }
 }
 
 /**
