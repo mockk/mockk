@@ -31,6 +31,7 @@ open class AnyCallVerifier(
         verificationSequence: List<RecordedCall>,
         params: VerificationParameters,
     ): VerificationResult {
+        captureBlocks.clear()
         val min = params.min
         val max = params.max
 
