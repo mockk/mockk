@@ -179,7 +179,21 @@ internal open class BaseAdvice(
 
         @Synchronized
         private fun unregister(state: ConstructingState) {
-            constructing = constructing.filterNot { it === state }.toTypedArray()
+            val current = constructing
+            val index = current.indexOfLast { it === state }
+            if (index < 0) {
+                return
+            }
+
+            // Plain array copies, as in [register]: the window of [state] is still open while
+            // this runs, and a JDK collection used to build the new array would be an instance
+            // of the window's own class for a spy of that collection, so its calls would be
+            // routed to the spy's handler.
+            val remaining = arrayOfNulls<ConstructingState>(current.size - 1)
+            System.arraycopy(current, 0, remaining, 0, index)
+            System.arraycopy(current, index + 1, remaining, index, current.size - index - 1)
+            @Suppress("UNCHECKED_CAST")
+            constructing = remaining as Array<ConstructingState>
         }
     }
 }
