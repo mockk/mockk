@@ -750,6 +750,26 @@ verify { car.recordTelemetry(60, Direction.NORTH, 51.1377382, 17.0257142) }
 confirmVerified(car)
 ```
 
+When you use a helper to compute an expected argument from another mock, call the helper before
+`every`. MockK records mock calls inside the block, including property reads made by an extension
+function. Computing the value first lets the extension use the stubbed property value.
+
+```kotlin
+interface Document { val versions: List<Int> }
+interface Processor { fun processVersion(version: Int?) }
+
+fun Document.latestVersion() = versions.maxOrNull()
+
+val document = mockk<Document>()
+every { document.versions } returns listOf(1, 2)
+val processor = mockk<Processor>()
+
+val latest = document.latestVersion()
+every { processor.processVersion(latest) } just Runs
+
+processor.processVersion(document.latestVersion()) // matches processVersion(2)
+```
+
 ### Chained calls
 
 You can stub chains of calls:
