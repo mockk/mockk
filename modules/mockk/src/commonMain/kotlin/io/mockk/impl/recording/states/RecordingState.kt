@@ -83,7 +83,7 @@ abstract class RecordingState(
         val retValue =
             when {
                 invocation.method.isToString() -> recorder.stubRepo[invocation.self]?.toStr() ?: ""
-                retType in CollectionTypes -> temporaryMock()
+                retType in CollectionTypes || retType.java.name in OptionalTypeNames -> temporaryMock()
                 else ->
                     recorder
                         .anyValueGenerator()
@@ -263,6 +263,19 @@ abstract class RecordingState(
                 ArrayList::class,
                 HashMap::class,
                 HashSet::class,
+            )
+
+        // Like CollectionTypes above, JvmAnyValueGenerator returns real empty Optional instances
+        // for relaxed mocks (#973). During recording, bypass the generator so chained calls such
+        // as `findById(id).orElse(null)` execute on a temporary mock and get recorded (#1667).
+        // Matched by class name rather than class literal so Android API < 24 never resolves
+        // `java.util.Optional` at class-load time.
+        private val OptionalTypeNames =
+            setOf(
+                "java.util.Optional",
+                "java.util.OptionalInt",
+                "java.util.OptionalLong",
+                "java.util.OptionalDouble",
             )
     }
 }
