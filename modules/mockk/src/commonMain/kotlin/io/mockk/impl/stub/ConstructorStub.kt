@@ -17,6 +17,7 @@ class ConstructorStub(
     val stub: Stub,
     val recordPrivateCalls: Boolean,
 ) : Stub {
+    private val records = (stub as? ConstructorPrototypeStub)?.instanceRecords ?: stub
     private val represent = identityMapOf(mock to representativeMock)
     private val revertRepresentation = identityMapOf(representativeMock to mock)
 
@@ -80,7 +81,7 @@ class ConstructorStub(
         params: ExclusionParameters,
         matcher: InvocationMatcher,
     ) {
-        stub.excludeRecordedCalls(
+        records.excludeRecordedCalls(
             params,
             matcher.substitute(represent),
         )
@@ -101,21 +102,21 @@ class ConstructorStub(
     }
 
     override fun allRecordedCalls() =
-        stub
+        records
             .allRecordedCalls()
             .map {
                 it.substitute(revertRepresentation)
             }
 
     override fun allRecordedCalls(method: MethodDescription) =
-        stub
+        records
             .allRecordedCalls(method)
             .map {
                 it.substitute(revertRepresentation)
             }
 
     override fun verifiedCalls() =
-        stub
+        records
             .verifiedCalls()
             .map {
                 it.substitute(revertRepresentation)

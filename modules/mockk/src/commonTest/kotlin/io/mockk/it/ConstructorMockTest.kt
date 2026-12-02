@@ -6,11 +6,13 @@ import io.mockk.OfTypeMatcher
 import io.mockk.SameInstanceMatcher
 import io.mockk.clearConstructorMockk
 import io.mockk.every
+import io.mockk.excludeRecords
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.unmockkAll
 import io.mockk.unmockkConstructor
 import io.mockk.verify
+import io.mockk.verifySequence
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -90,6 +92,72 @@ class ConstructorMockTest {
         assertEquals(4, MockCls().op(1, 2))
 
         verify { anyConstructed<MockCls>().op(1, 2) }
+    }
+
+    @Test
+    fun `anyConstructed verifies calls made before the first stub`() {
+        mockkConstructor(MockCls::class) {
+            MockCls(10).op(1, 2)
+            MockCls(20).op(1, 2)
+
+            verify(exactly = 2) { anyConstructed<MockCls>().op(1, 2) }
+            verify(exactly = 1) { constructedWith<MockCls>(EqMatcher(10)).op(1, 2) }
+            verifySequence {
+                constructedWith<MockCls>(EqMatcher(10)).op(1, 2)
+                anyConstructed<MockCls>().op(1, 2)
+            }
+        }
+    }
+
+    @Test
+    fun `anyConstructed stubs apply to existing and new instances`() {
+        mockkConstructor(MockCls::class) {
+            val first = MockCls(10)
+            val second = MockCls(20)
+            every { anyConstructed<MockCls>().op(1, 2) } returns 7
+            every { constructedWith<MockCls>(EqMatcher(10)).op(1, 2) } returns 8
+
+            assertEquals(8, first.op(1, 2))
+            assertEquals(7, second.op(1, 2))
+            assertEquals(7, MockCls(30).op(1, 2))
+            assertEquals(25, second.op(2, 3))
+        }
+    }
+
+    @Test
+    fun `late prototype captures in call order and honors exclusions and clearing`() {
+        mockkConstructor(MockCls::class) {
+            val first = MockCls(10)
+            val second = MockCls(20)
+            first.op(1, 0)
+            second.op(2, 0)
+            first.op(3, 0)
+
+            excludeRecords { anyConstructed<MockCls>().op(2, 0) }
+            second.op(2, 0)
+            val captured = mutableListOf<Int>()
+            verify(exactly = 2) { anyConstructed<MockCls>().op(capture(captured), 0) }
+            assertEquals(listOf(1, 3), captured)
+
+            clearConstructorMockk(MockCls::class)
+            verify(exactly = 0) { anyConstructed<MockCls>().op(any(), any()) }
+        }
+    }
+
+    @Test
+    fun `verifying and excluding a concrete receiver keeps earlier constructor groups separate`() {
+        mockkConstructor(MockCls::class) {
+            val early = MockCls(10)
+            early.op(1, 2)
+            every { anyConstructed<MockCls>().op(1, 2) } returns 7
+            val late = MockCls(20)
+            late.op(1, 2)
+
+            verifySequence { late.op(1, 2) }
+            excludeRecords { late.op(1, 2) }
+            verify(exactly = 1) { constructedWith<MockCls>(EqMatcher(10)).op(1, 2) }
+            verify(exactly = 1) { anyConstructed<MockCls>().op(1, 2) }
+        }
     }
 
     @Test

@@ -100,6 +100,14 @@ interface MockKGateway {
      * Controls constructor mocking
      */
     interface ConstructorMockFactory {
+        /** A constructor's argument-specific prototype can also serve a class-wide receiver. */
+        interface Prototype {
+            fun alsoRepresents(
+                recordedReceiver: Any,
+                expectedReceiver: Any,
+            ): Boolean
+        }
+
         fun constructorMockk(
             cls: KClass<*>,
             recordPrivateCalls: Boolean,

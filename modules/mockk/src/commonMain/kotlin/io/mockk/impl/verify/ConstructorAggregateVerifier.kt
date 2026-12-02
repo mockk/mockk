@@ -7,6 +7,7 @@ import io.mockk.MockKGateway.VerificationParameters
 import io.mockk.MockKGateway.VerificationResult
 import io.mockk.MockKSettings
 import io.mockk.RecordedCall
+import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.SafeToString
 import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.StubRepository
@@ -55,6 +56,7 @@ open class ConstructorAggregateVerifier(
                 .distinct()
                 .map { stubRepo.stubFor(it) }
                 .flatMap { it.allRecordedCalls() }
+                .distinctBy(InternalPlatform::ref)
 
         return if (allCalls.isEmpty()) {
             VerificationResult.OK(listOf())
