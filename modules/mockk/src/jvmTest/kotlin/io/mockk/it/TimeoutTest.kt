@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
@@ -355,6 +357,63 @@ class TimeoutTest {
     }
 
     private fun delay(ms: Long) = Thread.sleep(ms)
+
+    @Test
+    fun unorderedRetryCapturesEachInvocationOnce() = checkRetryCaptures(Ordering.UNORDERED)
+
+    @Test
+    fun anyRetryCapturesEachInvocationOnce() = checkRetryCaptures(Ordering.ANY)
+
+    private fun checkRetryCaptures(ordering: Ordering) {
+        val seen = mutableListOf<String>()
+        recordDuringVerification { firstAttempt ->
+            verify(ordering = ordering, atLeast = 2, timeout = 5_000) {
+                mock1.record(
+                    match {
+                        firstAttempt.countDown()
+                        true
+                    },
+                    capture(seen),
+                )
+            }
+        }
+        assertEquals(listOf("first", "second"), seen)
+    }
+
+    @Test
+    fun orderedRetryCapturesOnlyTheSuccessfulSequence() {
+        val seen = mutableListOf<String>()
+        mock1.stop() // Give the first attempt enough calls to try matching the sequence.
+        recordDuringVerification { firstAttempt ->
+            verify(ordering = Ordering.ORDERED, timeout = 5_000) {
+                mock1.record(
+                    match {
+                        firstAttempt.countDown()
+                        it == 1
+                    },
+                    capture(seen),
+                )
+                mock1.record(2, "second")
+            }
+        }
+        assertEquals(listOf("first"), seen)
+    }
+
+    private fun recordDuringVerification(verifyCalls: (CountDownLatch) -> Unit) {
+        val firstAttempt = CountDownLatch(1)
+        mock1.record(1, "first")
+        val recorder =
+            thread {
+                firstAttempt.await()
+                mock1.record(2, "second")
+            }
+        try {
+            verifyCalls(firstAttempt)
+        } finally {
+            firstAttempt.countDown()
+            recorder.join()
+        }
+    }
 
     // ---- issue #1169: verify(timeout) passing while answer-side capture slots are unfilled ----
     //

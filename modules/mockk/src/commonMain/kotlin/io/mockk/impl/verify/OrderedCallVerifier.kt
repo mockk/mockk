@@ -19,6 +19,7 @@ class OrderedCallVerifier(
         verificationSequence: List<RecordedCall>,
         params: VerificationParameters,
     ): VerificationResult {
+        captureBlocks.clear()
         val allCalls = verificationSequence.allInvocations(stubRepo)
 
         if (verificationSequence.size > allCalls.size) {
