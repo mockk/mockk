@@ -12,8 +12,8 @@ import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
 import io.mockk.impl.stub.ClearKind
 import io.mockk.impl.stub.CommonClearer
+import io.mockk.impl.stub.ConstructorPrototypeStub
 import io.mockk.impl.stub.ConstructorStub
-import io.mockk.impl.stub.MockType
 import io.mockk.impl.stub.SpyKStub
 import io.mockk.impl.stub.StubGatewayAccess
 import io.mockk.impl.stub.clearKind
@@ -51,17 +51,12 @@ class JvmConstructorMockFactory(
             log.trace { "Creating constructor representation mock for ${cls.toStr()}" }
         }
 
-        val representativeStub =
-            SpyKStub(
-                cls,
-                name,
-                gatewayAccess,
-                true,
-                MockType.CONSTRUCTOR,
-            )
+        internal val prototype = ConstructorPrototypeStub(cls, name, gatewayAccess)
+        val representativeStub: SpyKStub<Any> = prototype
         val representativeMock = mockFactory.newProxy(cls, arrayOf(), representativeStub)
 
         init {
+            prototype.receiver = representativeMock
             with(representativeStub) {
                 hashCodeStr = InternalPlatform.hkd(representativeMock)
                 disposeRoutine = this@ConstructorMock::dispose
@@ -82,6 +77,7 @@ class JvmConstructorMockFactory(
     ) {
         private val handlers = mutableMapOf<List<Matcher<*>>, ConstructorMock>()
 
+        private val implicitPrototypes = mutableListOf<ConstructorPrototypeStub>()
         private var allHandler: ConstructorMock? = null
 
         fun getMock(args: Array<Any?>): ConstructorMock? {
@@ -91,7 +87,9 @@ class JvmConstructorMockFactory(
                         matchArgs(args, it.key)
                     }?.value
                     ?: allHandler
-                    ?: getConstructorMock(args.map { eqOrNull(it) }.toTypedArray())
+                    ?: getConstructorMock(args.map { eqOrNull(it) }.toTypedArray())?.also {
+                        if (args.isNotEmpty()) implicitPrototypes.add(it.prototype)
+                    }
             }
         }
 
@@ -128,7 +126,10 @@ class JvmConstructorMockFactory(
             synchronized(handlers) {
                 if (args.isNullOrEmpty()) {
                     if (allHandler == null) {
-                        allHandler = ConstructorMock(cls, recordPrivateCalls)
+                        allHandler =
+                            ConstructorMock(cls, recordPrivateCalls).also {
+                                it.prototype.includeEarlierPrototypes(implicitPrototypes.toList())
+                            }
                     }
                     allHandler
                 } else {
@@ -160,6 +161,7 @@ class JvmConstructorMockFactory(
 
                 allHandler = null
                 handlers.clear()
+                implicitPrototypes.clear()
             }
         }
 

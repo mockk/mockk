@@ -81,8 +81,7 @@ open class MockKStub(
             }
 
         if (invocationAndMatcher == null) {
-            recordCallStep(null)
-            return defaultAnswer(invocation)
+            return answerWhenMissing(invocation) { recordCallStep(null) }
         }
 
         return with(invocationAndMatcher) {
@@ -109,6 +108,14 @@ open class MockKStub(
                 throw ex
             }
         }
+    }
+
+    internal open fun answerWhenMissing(
+        invocation: Invocation,
+        recordCallStep: () -> Unit,
+    ): Any? {
+        recordCallStep()
+        return defaultAnswer(invocation)
     }
 
     protected inline fun stdObjectFunctions(
@@ -222,7 +229,7 @@ open class MockKStub(
         }
     }
 
-    internal fun callsExceptThoseReturningFunction(
+    internal open fun callsExceptThoseReturningFunction(
         method: MethodDescription,
         function: Any,
     ): List<Invocation> =

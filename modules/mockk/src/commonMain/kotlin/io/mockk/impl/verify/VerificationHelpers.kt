@@ -82,6 +82,7 @@ object VerificationHelpers {
             .distinct()
             .map { it.value }
             .flatMap { stubRepo.stubFor(it).allRecordedCalls() }
+            .distinctBy(InternalPlatform::ref)
             .sortedBy { it.timestamp }
 
     fun reportCalls(

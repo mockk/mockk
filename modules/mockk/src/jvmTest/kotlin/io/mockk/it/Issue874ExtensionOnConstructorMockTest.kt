@@ -85,6 +85,17 @@ class Issue874ExtensionOnConstructorMockTest {
     }
 
     @Test
+    fun `extension stub on anyConstructed matches an instance created before stubbing`() {
+        mockkStatic(MyData::ext)
+        mockkConstructor(MyData::class)
+        val first = MyData("first")
+        every { anyConstructed<MyData>().ext() } returns "mocked"
+
+        assertEquals("mocked", first.ext())
+        verify(exactly = 1) { constructedWith<MyData>(EqMatcher("first")).ext() }
+    }
+
+    @Test
     fun `extension stub on a concrete instance stays specific to that instance`() {
         mockkStatic(MyData::ext)
         mockkConstructor(MyData::class)

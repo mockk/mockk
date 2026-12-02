@@ -5517,7 +5517,9 @@ data class InvocationMatcher(
         )
 
     fun match(invocation: Invocation): Boolean {
-        if (self !== invocation.self) {
+        if (self !== invocation.self &&
+            (invocation.stub as? MockKGateway.ConstructorMockFactory.Prototype)?.alsoRepresents(invocation.self, self) != true
+        ) {
             return false
         }
         if (method != invocation.method) {

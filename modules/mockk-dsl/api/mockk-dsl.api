@@ -774,6 +774,10 @@ public final class io/mockk/MockKGateway$ConstructorMockFactory$DefaultImpls {
 	public static fun representativeMocks (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;)Ljava/util/List;
 }
 
+public abstract interface class io/mockk/MockKGateway$ConstructorMockFactory$Prototype {
+	public abstract fun alsoRepresents (Ljava/lang/Object;Ljava/lang/Object;)Z
+}
+
 public abstract interface class io/mockk/MockKGateway$Excluder {
 	public abstract fun exclude (Lio/mockk/MockKGateway$ExclusionParameters;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)V
 }

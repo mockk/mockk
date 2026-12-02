@@ -1084,8 +1084,9 @@ public final class io/mockk/impl/stub/MockType : java/lang/Enum {
 	public static fun values ()[Lio/mockk/impl/stub/MockType;
 }
 
-public final class io/mockk/impl/stub/SpyKStub : io/mockk/impl/stub/MockKStub {
+public class io/mockk/impl/stub/SpyKStub : io/mockk/impl/stub/MockKStub {
 	public fun <init> (Lkotlin/reflect/KClass;Ljava/lang/String;Lio/mockk/impl/stub/StubGatewayAccess;ZLio/mockk/impl/stub/MockType;)V
+	protected fun defaultAnswer (Lio/mockk/Invocation;)Ljava/lang/Object;
 }
 
 public abstract interface class io/mockk/impl/stub/Stub : io/mockk/impl/platform/Disposable {

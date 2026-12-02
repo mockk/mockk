@@ -16,6 +16,7 @@ import io.mockk.VarargMatcher
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
 import io.mockk.impl.log.SafeToString
+import io.mockk.impl.stub.ConstructorPrototypeStub
 import io.mockk.impl.stub.ConstructorStub
 import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.MockType
@@ -200,7 +201,8 @@ class ChainedCallDetector internal constructor(
     ) : Matcher<Any> {
         override fun match(arg: Any?): Boolean {
             val stub = arg?.let(stubRepo::get) ?: return false
-            return stub === representative || (stub as? ConstructorStub)?.stub === representative
+            val prototype = (stub as? ConstructorStub)?.stub ?: stub
+            return prototype === representative || (prototype as? ConstructorPrototypeStub)?.fallback === representative
         }
 
         override fun toString(): String = "constructedInstanceOf(${representative.name})"
