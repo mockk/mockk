@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -331,19 +332,29 @@ class TimeoutTest {
         // issue #1221: with calls being recorded by another thread while the timeout
         // verification polls, the failure report paths crashed with NoSuchElementException
         // on an empty recorded-calls list instead of failing the verification normally.
-        launch {
-            repeat(600) {
-                mock1.take(it)
-                delay(1)
-            }
-        }
-
-        val ex =
-            assertFailsWith<AssertionError> {
-                verify(timeout = 500) {
-                    mock1.take(match { it < 0 })
+        val stop = AtomicBoolean(false)
+        val recorder =
+            thread(isDaemon = true) {
+                var i = 0
+                while (!stop.get()) {
+                    mock1.take(i++)
+                    delay(1)
                 }
             }
+
+        val ex =
+            try {
+                assertFailsWith<AssertionError> {
+                    verify(timeout = 500) {
+                        mock1.take(match { it < 0 })
+                    }
+                }
+            } finally {
+                stop.set(true)
+                recorder.join(5_000)
+            }
+
+        assertFalse(recorder.isAlive, "recorder thread should stop before the test finishes")
 
         val message = ex.message!!
         assertTrue(
