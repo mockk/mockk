@@ -83,7 +83,7 @@ internal open class BaseAdvice(
 
         /**
          * State of a proxy that is currently being instantiated through its real default
-         * constructor, held on a thread local owned by [BaseAdvice] itself (#1288).
+         * constructor, owned by [BaseAdvice] itself (#1288).
          *
          * It cannot live in a separate object: [isMock] is reachable from the mockk-advised
          * `java.lang.Object.equals`, because mocking any class instruments its whole superclass
@@ -94,13 +94,30 @@ internal open class BaseAdvice(
          * the JVM). `BaseAdvice` is initialized when the agent creates its advice instances,
          * before any code instrumented by those instances can run, so its state is always
          * already initialized on this path.
+         *
+         * It cannot live in a `ThreadLocal` either: [isMock] answers for every call of an
+         * instrumented class, and `ThreadLocal` is one as soon as it is mocked (on JDK 25
+         * `Thread` joins in, because `ThreadLocal.get()` calls `Thread.threadLocals()` there).
+         * Reading a thread local from [isMock] would then ask the advice again whether that
+         * thread local is a mock, read it again, and so on until every thread of the JVM
+         * overflows its stack (#1666). [constructing] therefore lists the open windows of all
+         * threads behind one volatile reference: without a window it is one read that calls
+         * nothing, and with one the current thread is identified by the static native
+         * `Thread.currentThread()`, which the instance advice leaves alone, and compared by
+         * reference rather than through the advised `Object.equals`.
          */
         private class ConstructingState(
+            val thread: Thread,
             val cls: Class<*>,
             val handler: MockKInvocationHandler,
         )
 
-        private val constructing = ThreadLocal<ConstructingState?>()
+        /**
+         * Every window currently open on any thread, innermost last. Replaced as a whole by
+         * [register] and [unregister], so [currentConstructing] reads it without locking.
+         */
+        @Volatile
+        private var constructing: Array<ConstructingState> = emptyArray()
 
         fun <T : Any> duringConstructing(
             cls: Class<*>,
@@ -111,17 +128,17 @@ internal open class BaseAdvice(
                 return block()
             }
 
-            val previous = constructing.get()
-            constructing.set(ConstructingState(cls, handler))
+            val state = ConstructingState(Thread.currentThread(), cls, handler)
+            register(state)
             return try {
                 block()
             } finally {
-                constructing.set(previous)
+                unregister(state)
             }
         }
 
         fun constructingMatches(self: Any?): Boolean {
-            val state = constructing.get() ?: return false
+            val state = currentConstructing() ?: return false
             return self != null && state.cls.isInstance(self)
         }
 
@@ -129,13 +146,54 @@ internal open class BaseAdvice(
             self: Any?,
             method: Method?,
         ): MockKInvocationHandler? {
-            if (!constructingMatches(self)) {
+            val state = currentConstructing() ?: return null
+            if (self == null || method == null || method.declaringClass === Object::class.java) {
                 return null
             }
-            if (method == null || method.declaringClass === Object::class.java) {
+            return if (state.cls.isInstance(self)) state.handler else null
+        }
+
+        /**
+         * The innermost window the current thread has open, or `null` when it has none.
+         */
+        private fun currentConstructing(): ConstructingState? {
+            val windows = constructing
+            if (windows.isEmpty()) {
                 return null
             }
-            return constructing.get()!!.handler
+
+            val thread = Thread.currentThread()
+            for (index in windows.size - 1 downTo 0) {
+                val state = windows[index]
+                if (state.thread === thread) {
+                    return state
+                }
+            }
+            return null
+        }
+
+        @Synchronized
+        private fun register(state: ConstructingState) {
+            constructing = constructing + state
+        }
+
+        @Synchronized
+        private fun unregister(state: ConstructingState) {
+            val current = constructing
+            val index = current.indexOfLast { it === state }
+            if (index < 0) {
+                return
+            }
+
+            // Plain array copies, as in [register]: the window of [state] is still open while
+            // this runs, and a JDK collection used to build the new array would be an instance
+            // of the window's own class for a spy of that collection, so its calls would be
+            // routed to the spy's handler.
+            val remaining = arrayOfNulls<ConstructingState>(current.size - 1)
+            System.arraycopy(current, 0, remaining, 0, index)
+            System.arraycopy(current, index + 1, remaining, index, current.size - index - 1)
+            @Suppress("UNCHECKED_CAST")
+            constructing = remaining as Array<ConstructingState>
         }
     }
 }

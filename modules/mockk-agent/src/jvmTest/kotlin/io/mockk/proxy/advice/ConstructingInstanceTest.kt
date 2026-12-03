@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Method
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ConstructingInstanceTest {
     private val handler =
@@ -127,6 +130,61 @@ class ConstructingInstanceTest {
         } catch (ignored: IllegalStateException) {
         }
         assertFalse(ConstructingInstance.matches(Constructed()))
+    }
+
+    @Test
+    fun `window open on another thread does not match here`() {
+        val windowOpened = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val other =
+            Thread {
+                ConstructingInstance.during(Constructed::class.java, handler) {
+                    windowOpened.countDown()
+                    release.await()
+                }
+            }
+
+        other.start()
+        try {
+            assertTrue(windowOpened.await(10, TimeUnit.SECONDS))
+            assertFalse(ConstructingInstance.matches(Constructed()))
+            assertNull(ConstructingInstance.handlerFor(Constructed(), declaredMethod("userMethod")))
+        } finally {
+            release.countDown()
+            other.join(10_000)
+        }
+        assertFalse(ConstructingInstance.matches(Constructed()))
+    }
+
+    @Test
+    fun `windows opened at the same time stay with their own thread`() {
+        val threadCount = 8
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(threadCount)
+        val failures = ConcurrentLinkedQueue<Throwable>()
+
+        repeat(threadCount) {
+            Thread {
+                try {
+                    start.await()
+                    repeat(200) {
+                        val instance = Constructed()
+                        ConstructingInstance.during(Constructed::class.java, handler) {
+                            check(ConstructingInstance.matches(instance)) { "window of this thread lost" }
+                        }
+                        check(!ConstructingInstance.matches(instance)) { "window lingered" }
+                    }
+                } catch (failure: Throwable) {
+                    failures.add(failure)
+                } finally {
+                    done.countDown()
+                }
+            }.apply { isDaemon = true }.start()
+        }
+
+        start.countDown()
+        assertTrue(done.await(30, TimeUnit.SECONDS), "threads did not finish")
+        assertTrue(failures.isEmpty(), failures.firstOrNull().toString())
     }
 
     open class Constructed {
