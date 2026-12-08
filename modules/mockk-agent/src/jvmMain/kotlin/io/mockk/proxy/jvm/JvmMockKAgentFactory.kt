@@ -17,6 +17,7 @@ import net.bytebuddy.NamingStrategy
 import net.bytebuddy.agent.ByteBuddyAgent
 import net.bytebuddy.description.type.TypeDescription
 import net.bytebuddy.dynamic.scaffold.TypeValidation
+import net.bytebuddy.utility.RandomString
 import java.lang.instrument.Instrumentation
 import java.util.concurrent.atomic.AtomicLong
 
@@ -158,14 +159,28 @@ class JvmMockKAgentFactory : MockKAgentFactory {
     override val constructorProxyMaker get() = jvmConstructorProxyMaker
 }
 
+/**
+ * Names a subclass proxy `<Type>$Subclass<n>$<agent>`.
+ *
+ * The counter keeps the proxies of one agent apart. It cannot keep those of two agents apart:
+ * every agent counts from zero, and a JVM holds one agent per copy of MockK - a test framework
+ * that runs tests in class loaders of its own (Robolectric: one per sandbox) loads a copy into
+ * each. A proxy is defined in the class loader of the proxied type, and a type such a framework
+ * leaves to the application class loader (`kotlin.*`, so every function type) is one class for
+ * all of them, so two agents proxying it under the same name fail with a duplicate class
+ * definition (#598, #925). The agents share no state a counter could live in, hence the random
+ * [agentId], as in Byte Buddy's own [NamingStrategy.SuffixingRandom].
+ */
 internal class MockKSubclassNamingStrategy : NamingStrategy.AbstractBase() {
     val counter = AtomicLong()
+
+    private val agentId = RandomString.make()
 
     override fun name(superClass: TypeDescription): String {
         var baseName = superClass.name
         if (baseName.startsWith("java.")) {
             baseName = "io.mockk.renamed.$baseName"
         }
-        return "$baseName\$Subclass${counter.getAndIncrement()}"
+        return "$baseName\$Subclass${counter.getAndIncrement()}\$$agentId"
     }
 }
