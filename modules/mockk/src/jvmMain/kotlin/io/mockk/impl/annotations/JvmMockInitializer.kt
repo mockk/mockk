@@ -132,6 +132,11 @@ class JvmMockInitializer(
         return properties.associateWith { property ->
             val clazz = property.getReturnTypeKClass() ?: return@associateWith emptySet()
 
+            // A property can not be built from itself, e.g. a decorator taking the interface
+            // it implements, so it is never its own dependency
+            val otherProperties = properties.filter { it != property }
+            val otherTypeToProperty = typeToProperty.filterValues { it != property }
+
             val dependencies = mutableSetOf<KProperty1<Any, Any>>()
             clazz
                 .getConstructorParameterTypes()
@@ -141,10 +146,10 @@ class JvmMockInitializer(
                     if (isListType(paramClass)) {
                         val elementType = getListElementType(paramType) ?: return@forEach
 
-                        lookupPropertiesByType(properties, elementType)
+                        lookupPropertiesByType(otherProperties, elementType)
                             .also { dependencies.addAll(it) }
                     } else {
-                        lookupPropertyByType(typeToProperty, paramClass)
+                        lookupPropertyByType(otherTypeToProperty, paramClass)
                             ?.also { dependencies.add(it) }
                     }
                 }

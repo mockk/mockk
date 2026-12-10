@@ -158,6 +158,24 @@ class InjectMocksDependencyOrderTest {
         val dependencies: List<InterfaceDependency>,
     )
 
+    // Decorator: implements the interface it receives in its constructor
+    class CachingRepository(
+        val delegate: Repository,
+    ) : Repository {
+        override fun getData(): String = delegate.getData()
+    }
+
+    // Composite: implements the interface it receives a list of
+    class CompositeRepository(
+        val delegates: List<Repository>,
+    ) : Repository {
+        override fun getData(): String = delegates.joinToString { it.getData() }
+    }
+
+    class RepositoryConsumer(
+        val repository: Repository,
+    )
+
     // Circular dependency (intentionally no "Circular" in class name for test accuracy)
     class NodeX(
         val y: NodeY,
@@ -350,7 +368,49 @@ class InjectMocksDependencyOrderTest {
         )
     }
 
-    // ========== Test 6: Circular dependency detection ==========
+    // ========== Test 6: Decorator of its own constructor parameter type ==========
+
+    class DecoratorTestTarget {
+        @MockK
+        lateinit var delegate: Repository
+
+        @InjectMockKs
+        lateinit var consumer: RepositoryConsumer
+
+        @InjectMockKs
+        lateinit var cachingRepository: CachingRepository
+    }
+
+    @Test
+    fun decoratorIsNotItsOwnDependency() {
+        val obj = DecoratorTestTarget()
+        MockKAnnotations.init(obj, useDependencyOrder = true)
+
+        kotlin.test.assertSame(obj.delegate, obj.cachingRepository.delegate, "CachingRepository should wrap the mock")
+        kotlin.test.assertSame(obj.cachingRepository, obj.consumer.repository, "RepositoryConsumer should receive the decorator")
+    }
+
+    class CompositeTestTarget {
+        @MockK
+        lateinit var delegate: Repository
+
+        @InjectMockKs
+        lateinit var consumer: RepositoryConsumer
+
+        @InjectMockKs
+        lateinit var compositeRepository: CompositeRepository
+    }
+
+    @Test
+    fun compositeIsNotItsOwnDependency() {
+        val obj = CompositeTestTarget()
+        MockKAnnotations.init(obj, useDependencyOrder = true)
+
+        kotlin.test.assertTrue(obj.delegate in obj.compositeRepository.delegates, "CompositeRepository should receive the mock")
+        kotlin.test.assertNotNull(obj.consumer, "RepositoryConsumer should be created")
+    }
+
+    // ========== Test 7: Circular dependency detection ==========
 
     class CircularTestTarget {
         @InjectMockKs
