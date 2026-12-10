@@ -319,9 +319,9 @@ data class AndOrMatcher<T : Any>(
 
     override fun match(arg: T?): Boolean =
         if (and) {
-            subMatchers!![0].match(arg) && subMatchers!![1].match(arg)
+            subMatchers!![0].matchOperand(arg) && subMatchers!![1].matchOperand(arg)
         } else {
-            subMatchers!![0].match(arg) || subMatchers!![1].match(arg)
+            subMatchers!![0].matchOperand(arg) || subMatchers!![1].matchOperand(arg)
         }
 
     override fun substitute(map: Map<Any, Any>): Matcher<T> {
@@ -365,7 +365,7 @@ data class NotMatcher<T : Any>(
 
     override var subMatchers: List<Matcher<T>>? = null
 
-    override fun match(arg: T?): Boolean = !subMatchers!![0].match(arg)
+    override fun match(arg: T?): Boolean = !subMatchers!![0].matchOperand(arg)
 
     override fun substitute(map: Map<Any, Any>): Matcher<T> {
         val matcher = copy(value = value.internalSubstitute(map))
@@ -591,6 +591,20 @@ data class VarargMatcher<T : Any>(
 
     override fun toString() = "VarargMatcher(all=$all, prefix=$prefix, postfix=$postfix, centralPart=lambda)"
 }
+
+/**
+ * Matches [arg] against an operand of `and`, `or` or `not`. A typed operand first gets the type
+ * check that a top-level typed matcher gets, so an argument of another type does not match it
+ * instead of reaching it and failing with a ClassCastException. The parameter type is not known
+ * here, so a value class operand also accepts the underlying value, as for a top-level matcher
+ * on a parameter of that value class.
+ */
+private fun <T> Matcher<T>.matchOperand(arg: T?): Boolean =
+    if (arg != null && this is TypedMatcher && !checkTypeWithParameterType(arg, argumentType)) {
+        false
+    } else {
+        match(arg)
+    }
 
 fun CompositeMatcher<*>.captureSubMatchers(arg: Any?) {
     subMatchers?.let {
