@@ -73,16 +73,17 @@ actual object InternalPlatformDsl {
         obj1: Any,
         obj2: Any,
     ): Boolean {
+        // Arrays of different types are not equal: an IntArray never equals a LongArray or an Array<Int>
         return when (obj1) {
-            is BooleanArray -> obj1 contentEquals obj2 as BooleanArray
-            is ByteArray -> obj1 contentEquals obj2 as ByteArray
-            is CharArray -> obj1 contentEquals obj2 as CharArray
-            is ShortArray -> obj1 contentEquals obj2 as ShortArray
-            is IntArray -> obj1 contentEquals obj2 as IntArray
-            is LongArray -> obj1 contentEquals obj2 as LongArray
-            is FloatArray -> obj1 contentEquals obj2 as FloatArray
-            is DoubleArray -> obj1 contentEquals obj2 as DoubleArray
-            else -> return obj1 as Array<*> contentDeepEquals obj2 as Array<*>
+            is BooleanArray -> obj2 is BooleanArray && obj1 contentEquals obj2
+            is ByteArray -> obj2 is ByteArray && obj1 contentEquals obj2
+            is CharArray -> obj2 is CharArray && obj1 contentEquals obj2
+            is ShortArray -> obj2 is ShortArray && obj1 contentEquals obj2
+            is IntArray -> obj2 is IntArray && obj1 contentEquals obj2
+            is LongArray -> obj2 is LongArray && obj1 contentEquals obj2
+            is FloatArray -> obj2 is FloatArray && obj1 contentEquals obj2
+            is DoubleArray -> obj2 is DoubleArray && obj1 contentEquals obj2
+            else -> obj2 is Array<*> && obj1 as Array<*> contentDeepEquals obj2
         }
     }
 
