@@ -20,6 +20,8 @@ import io.mockk.impl.verify.VerificationHelpers.stackTraces
  * is within the requested bounds ([VerificationParameters.min]..[VerificationParameters.max]).
  *
  * An invocation matching several overlapping patterns is counted only once.
+ * A call recorded only to reach a pattern is not counted: the read of `child` in
+ * `mock.child.doIt()`, or a call whose result is passed as an argument to another pattern.
  */
 open class AnyCallVerifier(
     val stubRepo: StubRepository,
@@ -35,7 +37,15 @@ open class AnyCallVerifier(
         val min = params.min
         val max = params.max
 
+        val leadingCalls =
+            verificationSequence
+                .flatMap { call ->
+                    listOfNotNull(call.selfChain) + call.argChains.orEmpty().filterIsInstance<RecordedCall>()
+                }.map { InternalPlatform.ref(it) }
+                .toSet()
+
         val matchedCalls = LinkedHashSet<Ref>()
+        val countedCalls = LinkedHashSet<Ref>()
         val patternDescriptions = mutableListOf<String>()
         for ((i, call) in verificationSequence.withIndex()) {
             val callIdxMsg = safeToString.exec { "call ${i + 1} of ${verificationSequence.size}: ${call.matcher}" }
@@ -54,7 +64,11 @@ open class AnyCallVerifier(
                 throw MockKException(msg)
             }
 
-            matchedCallsForPattern.forEach { matchedCalls.add(InternalPlatform.ref(it)) }
+            val matchedRefs = matchedCallsForPattern.map { InternalPlatform.ref(it) }
+            matchedCalls.addAll(matchedRefs)
+            if (InternalPlatform.ref(call) !in leadingCalls) {
+                countedCalls.addAll(matchedRefs)
+            }
             captureBlocks.add {
                 for (matchedCall in matchedCallsForPattern) {
                     matcher.captureAnswer(matchedCall)
@@ -69,7 +83,7 @@ open class AnyCallVerifier(
                 .distinct()
                 .flatMap { stubRepo.stubFor(it).allRecordedCalls() }
 
-        val n = matchedCalls.size
+        val n = countedCalls.size
 
         return if (min == 0 && max == 0) {
             if (n == 0) {
@@ -79,10 +93,10 @@ open class AnyCallVerifier(
                     "None of the patterns should be called, " +
                         "but $n matching calls found" +
                         "\n\nCalls:\n" +
-                        formatCalls(matchedCalls.map { it.value as Invocation }) +
+                        formatCalls(countedCalls.map { it.value as Invocation }) +
                         "\n" +
                         if (MockKSettings.stackTracesOnVerify) {
-                            "\n\nStack traces:\n" + stackTraces(matchedCalls.map { it.value as Invocation })
+                            "\n\nStack traces:\n" + stackTraces(countedCalls.map { it.value as Invocation })
                         } else {
                             ""
                         },
