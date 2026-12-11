@@ -449,13 +449,14 @@ class InvokeMatcher<in T : Any>(
 
 /**
  * Matcher that can match arrays via provided matchers for each element.
+ * An argument that is not an array does not match.
  */
 data class ArrayMatcher<in T : Any>(
     private val matchers: List<Matcher<Any>>,
 ) : Matcher<T>,
     CapturingMatcher {
     override fun capture(arg: Any?) {
-        if (arg == null) {
+        if (arg == null || !arg.isArray()) {
             return
         }
 
@@ -470,7 +471,7 @@ data class ArrayMatcher<in T : Any>(
     }
 
     override fun match(arg: T?): Boolean {
-        if (arg == null) {
+        if (arg == null || !arg.isArray()) {
             return false
         }
 
@@ -493,6 +494,17 @@ data class ArrayMatcher<in T : Any>(
 
     override fun toString(): String = matchers.joinToString(prefix = "[", postfix = "]")
 }
+
+private fun Any.isArray(): Boolean =
+    this is Array<*> ||
+        this is BooleanArray ||
+        this is ByteArray ||
+        this is CharArray ||
+        this is ShortArray ||
+        this is IntArray ||
+        this is LongArray ||
+        this is FloatArray ||
+        this is DoubleArray
 
 class VarargArrayMatcher(
     private val predicate: (Array<*>) -> Boolean,
