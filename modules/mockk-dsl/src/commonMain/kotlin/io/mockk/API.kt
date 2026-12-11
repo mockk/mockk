@@ -5320,7 +5320,7 @@ interface TypedMatcher {
         }
 }
 
-private fun TypedMatcher.checkTypeWithParameterType(
+internal fun TypedMatcher.checkTypeWithParameterType(
     arg: Any?,
     parameterType: KClass<*>?,
 ): Boolean {
