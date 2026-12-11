@@ -278,7 +278,8 @@ data class ComparingMatcher<T : Comparable<T>>(
     TypedMatcher {
     override fun match(arg: T?): Boolean {
         if (arg == null) return false
-        val n = arg.compareTo(value)
+        // A value-class argument arrives erased to its underlying value, as in the capture matchers
+        val n = InternalPlatformDsl.boxCast<T>(argumentType, arg).compareTo(value)
         return when (cmpFunc) {
             2 -> n >= 0
             1 -> n > 0
