@@ -593,23 +593,22 @@ data class VarargMatcher<T : Any>(
 }
 
 /**
- * Matches [arg] against an operand of `and`, `or` or `not`. A typed operand first gets the type
- * check that a top-level typed matcher gets, so an argument of another type does not match it
- * instead of reaching it and failing with a ClassCastException. The parameter type is not known
- * here, so a value class operand also accepts the underlying value, as for a top-level matcher
- * on a parameter of that value class.
+ * Tells whether [arg] has a type that this operand of `and`, `or` or `not` accepts. A typed operand
+ * gets the type check that a top-level typed matcher gets, so an argument of another type neither
+ * matches it nor is captured by it, instead of reaching it and failing with a ClassCastException.
+ * The parameter type is not known here, so a value class operand also accepts the underlying
+ * value, as for a top-level matcher on a parameter of that value class.
  */
-private fun <T> Matcher<T>.matchOperand(arg: T?): Boolean =
-    if (arg != null && this is TypedMatcher && !checkTypeWithParameterType(arg, argumentType)) {
-        false
-    } else {
-        match(arg)
-    }
+private fun Any.acceptsOperandType(arg: Any?): Boolean =
+    arg == null || this !is TypedMatcher || checkTypeWithParameterType(arg, argumentType)
+
+private fun <T> Matcher<T>.matchOperand(arg: T?): Boolean = acceptsOperandType(arg) && match(arg)
 
 fun CompositeMatcher<*>.captureSubMatchers(arg: Any?) {
     subMatchers?.let {
         it
             .filterIsInstance<CapturingMatcher>()
+            .filter { matcher -> matcher.acceptsOperandType(arg) }
             .forEach { matcher -> matcher.capture(arg) }
     }
 }

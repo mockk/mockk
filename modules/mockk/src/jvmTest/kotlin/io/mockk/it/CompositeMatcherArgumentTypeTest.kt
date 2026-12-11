@@ -2,10 +2,12 @@ package io.mockk.it
 
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 /**
  * A typed matcher inside `or`, `and` or `not` must not match an argument of another type,
@@ -55,6 +57,36 @@ class CompositeMatcherArgumentTypeTest {
         assertEquals(1, sink.take("text"))
         assertEquals(1, sink.take(7))
         assertEquals(0, sink.take("other"))
+    }
+
+    @Test
+    fun notDoesNotCaptureAnArgumentOfAnotherTypeIntoASlot() {
+        val captured = slot<Int>()
+        every { sink.take(not(capture(captured))) } returns 1
+
+        assertEquals(1, sink.take("text"))
+        assertFalse(captured.isCaptured)
+    }
+
+    @Test
+    fun orCapturesOnlyArgumentsOfTheSlotType() {
+        val captured = slot<Int>()
+        every { sink.take(or(capture(captured), eq("text"))) } returns 1
+
+        assertEquals(1, sink.take("text"))
+        assertFalse(captured.isCaptured)
+        assertEquals(1, sink.take(7))
+        assertEquals(7, captured.captured)
+    }
+
+    @Test
+    fun orCapturesOnlyArgumentsOfTheListType() {
+        val captured = mutableListOf<Int>()
+        every { sink.take(or(capture(captured), eq("text"))) } returns 1
+
+        assertEquals(1, sink.take("text"))
+        assertEquals(1, sink.take(7))
+        assertEquals(listOf(7), captured)
     }
 
     @Test
