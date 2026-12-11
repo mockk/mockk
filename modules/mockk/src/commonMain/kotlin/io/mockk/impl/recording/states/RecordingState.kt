@@ -83,7 +83,7 @@ abstract class RecordingState(
         val retValue =
             when {
                 invocation.method.isToString() -> recorder.stubRepo[invocation.self]?.toStr() ?: ""
-                retType in CollectionTypes || retType.java.name in OptionalTypeNames -> temporaryMock()
+                retType in CollectionTypes || retType.java.name in RealRelaxedValueTypeNames -> temporaryMock()
                 else ->
                     recorder
                         .anyValueGenerator()
@@ -265,17 +265,20 @@ abstract class RecordingState(
                 HashSet::class,
             )
 
-        // Like CollectionTypes above, JvmAnyValueGenerator returns real empty Optional instances
-        // for relaxed mocks (#973). During recording, bypass the generator so chained calls such
-        // as `findById(id).orElse(null)` execute on a temporary mock and get recorded (#1667).
-        // Matched by class name rather than class literal so Android API < 24 never resolves
-        // `java.util.Optional` at class-load time.
-        private val OptionalTypeNames =
+        // Like CollectionTypes above, JvmAnyValueGenerator returns real instances of these types
+        // for relaxed mocks: empty Optional instances (#973) and the epoch kotlinx.datetime.Instant
+        // (#1220). During recording, bypass the generator so chained calls such as
+        // `findById(id).orElse(null)` or `now().toEpochMilliseconds()` execute on a temporary mock
+        // and get recorded (#1667). Matched by class name rather than class literal so Android
+        // API < 24 never resolves `java.util.Optional` at class-load time, and MockK does not
+        // depend on kotlinx-datetime.
+        private val RealRelaxedValueTypeNames =
             setOf(
                 "java.util.Optional",
                 "java.util.OptionalInt",
                 "java.util.OptionalLong",
                 "java.util.OptionalDouble",
+                "kotlinx.datetime.Instant",
             )
     }
 }
