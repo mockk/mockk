@@ -115,7 +115,8 @@ data class FunctionMatcher<in T : Any>(
             false
         } else {
             try {
-                matchingFunc(arg)
+                // A value-class argument arrives erased to its underlying value, as in the capture matchers
+                matchingFunc(InternalPlatformDsl.boxCast(argumentType, arg))
             } catch (a: AssertionError) {
                 assertionErrorLogger(a)
                 false
@@ -136,7 +137,7 @@ data class FunctionWithNullableArgMatcher<in T : Any>(
 
     override fun match(arg: T?): Boolean =
         try {
-            matchingFunc(arg)
+            matchingFunc(arg?.let { InternalPlatformDsl.boxCast(argumentType, it) })
         } catch (a: AssertionError) {
             assertionErrorLogger(a)
             false
