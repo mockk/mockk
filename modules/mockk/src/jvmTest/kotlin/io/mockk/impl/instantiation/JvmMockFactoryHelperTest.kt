@@ -1,15 +1,14 @@
 package io.mockk.impl.instantiation
 
 import io.mockk.JvmVarArgsCls
-import io.mockk.Runs
 import io.mockk.every
 import io.mockk.impl.instantiation.JvmMockFactoryHelper.descriptionCache
 import io.mockk.impl.instantiation.JvmMockFactoryHelper.inlineCache
 import io.mockk.impl.instantiation.JvmMockFactoryHelper.isKotlinInline
 import io.mockk.impl.instantiation.JvmMockFactoryHelper.toDescription
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.unmockkAll
+import java.lang.reflect.Method
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -112,29 +111,42 @@ class JvmMockFactoryHelperTest {
      * End to end check: mocked calls flow through the handler, whose first two lookups are the
      * inline check and the description, and both must be served from the caches by the time the
      * same method is invoked again.
+     *
+     * The caches hold their keys weakly and keep the first equal key they get, and the inline
+     * advice passes a fresh `Method` copy on every call. The key can therefore be a copy that
+     * nothing references, such as the copy of the recording call in `every` or a
+     * `getDeclaredMethod` copy left by another test, and a GC drops that entry. So the answer
+     * keeps each cache's key: if the entry was dropped, the next call puts back its own copy,
+     * which is reachable while the call is answered.
      */
     @Test
     fun repeatedMockInvocationsAreServedFromTheCaches() {
         val mock = mockk<SomeClass>()
+        val method = SomeClass::class.java.getDeclaredMethod("noArg")
+        var descriptionKey: Method? = null
+        var inlineKey: Method? = null
 
         try {
-            every { mock.noArg() } just Runs
+            every { mock.noArg() } answers {
+                descriptionKey = descriptionKey ?: descriptionCache.keyEqualTo(method)
+                inlineKey = inlineKey ?: inlineCache.keyEqualTo(method)
+            }
             repeat(100) { mock.noArg() }
         } finally {
             unmockkAll()
         }
 
-        val method = SomeClass::class.java.getDeclaredMethod("noArg")
-
         assertTrue(
-            descriptionCache.containsKey(method),
+            descriptionKey?.let { descriptionCache.containsKey(it) } == true,
             "the invoked method must be present in the description cache",
         )
         assertTrue(
-            inlineCache.containsKey(method),
+            inlineKey?.let { inlineCache.containsKey(it) } == true,
             "the invoked method must be present in the inline cache",
         )
     }
+
+    private fun MutableMap<Method, *>.keyEqualTo(method: Method): Method? = synchronized(this) { keys.firstOrNull { it == method } }
 }
 
 @Suppress("UNUSED_PARAMETER", "unused")
