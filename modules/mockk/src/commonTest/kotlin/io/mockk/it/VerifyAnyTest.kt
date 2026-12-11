@@ -21,6 +21,22 @@ class VerifyAnyTest {
         suspend fun coOp(a: Int) = a + 1
     }
 
+    class Child {
+        fun doIt() = 1
+
+        fun other() = 2
+    }
+
+    class Parent {
+        val child = Child()
+
+        val callback: (Int) -> Int = { it }
+
+        fun stop() = Unit
+
+        fun consume(child: Child) = Unit
+    }
+
     val mock = mockk<MockCls>()
 
     private fun doCalls(vararg ops: Int) {
@@ -182,6 +198,69 @@ class VerifyAnyTest {
         coVerifyAny(exactly = 1) {
             mock.coOp(5)
             mock.coOp(6)
+        }
+    }
+
+    @Test
+    fun chainedCallCountedOnce() {
+        val parent = mockk<Parent>()
+        every { parent.child.doIt() } returns 5
+        every { parent.stop() } returns Unit
+
+        parent.child.doIt()
+
+        verifyAny(exactly = 1) {
+            parent.child.doIt()
+        }
+        verifyAny(exactly = 1) {
+            parent.child.doIt()
+            parent.stop()
+        }
+    }
+
+    @Test
+    fun readLeadingToAnotherCallNotCounted() {
+        val parent = mockk<Parent>()
+        every { parent.child.doIt() } returns 5
+        every { parent.child.other() } returns 6
+        every { parent.stop() } returns Unit
+
+        parent.child.doIt()
+
+        verifyAny(exactly = 0) {
+            parent.child.other()
+            parent.stop()
+        }
+    }
+
+    @Test
+    fun callResultPassedAsArgumentNotCounted() {
+        val parent = mockk<Parent>()
+        every { parent.child.doIt() } returns 5
+        every { parent.consume(any()) } returns Unit
+
+        parent.consume(parent.child)
+
+        verifyAny(exactly = 1) {
+            parent.consume(parent.child)
+        }
+    }
+
+    @Test
+    fun functionPropertyInvocationCountedOnce() {
+        val parent = mockk<Parent>()
+        every { parent.callback(any()) } returns 10
+
+        val callback = parent.callback
+
+        verifyAny(exactly = 0) {
+            parent.callback(any())
+        }
+
+        callback(1)
+
+        verifyAny(exactly = 1) {
+            parent.callback(any())
         }
     }
 }
