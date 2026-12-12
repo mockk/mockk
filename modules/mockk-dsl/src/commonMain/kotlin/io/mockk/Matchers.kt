@@ -413,8 +413,14 @@ data class NullCheckMatcher<in T : Any>(
  */
 data class OfTypeMatcher<in T : Any>(
     val cls: KClass<*>,
-) : Matcher<T> {
-    override fun match(arg: T?): Boolean = cls.isInstance(arg)
+) : Matcher<T>,
+    TypedMatcher {
+    override val argumentType: KClass<*>
+        get() = cls
+
+    // A value-class argument arrives erased to its underlying value. The type check of TypedMatcher
+    // accepts that value only when the parameter has the value-class type.
+    override fun match(arg: T?): Boolean = arg != null && (cls.isInstance(arg) || cls.boxedClassChain().drop(1).any { it.isInstance(arg) })
 
     override fun toString() = "ofType(${cls.simpleName})"
 }
