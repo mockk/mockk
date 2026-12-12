@@ -5320,7 +5320,14 @@ interface TypedMatcher {
         }
 }
 
-internal fun TypedMatcher.checkTypeWithParameterType(
+/**
+ * Checks the type of [arg] as [InvocationMatcher] does, for a parameter of type [parameterType].
+ *
+ * The compiler erases a non-nullable value-class parameter to its underlying type, so the argument
+ * of a matcher of a value class can be the underlying value. That value passes when
+ * [parameterType] is the value class, or a class that it wraps.
+ */
+fun TypedMatcher.checkTypeWithParameterType(
     arg: Any?,
     parameterType: KClass<*>?,
 ): Boolean {
