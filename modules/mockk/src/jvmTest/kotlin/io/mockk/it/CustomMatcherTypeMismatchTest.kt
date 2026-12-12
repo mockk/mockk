@@ -23,6 +23,18 @@ class CustomMatcherTypeMismatchTest {
         fun f(p: Parent): Int = p.a
     }
 
+    @JvmInline
+    value class Amount(
+        val value: Int,
+    )
+
+    interface Payment {
+        fun charge(
+            amount: Amount,
+            note: String,
+        ): Int
+    }
+
     private fun mockUser() =
         mockk<User> {
             every { f(any()) } returns 0
@@ -66,6 +78,25 @@ class CustomMatcherTypeMismatchTest {
         val message = failure.message!!
 
         assertContains(message, "result: -")
+        assertFalse(message.contains("argument type mismatch"), "Message: $message")
+    }
+
+    @Test
+    fun typedMatcherOfAValueClassParameterIsNotReportedAsATypeMismatch() {
+        val payment = mockk<Payment>(relaxed = true)
+
+        payment.charge(Amount(42), "a")
+
+        val failure =
+            assertFailsWith<AssertionError> {
+                verify {
+                    payment.charge(match { it.value == 42 }, "b")
+                }
+            }
+        val message = failure.message!!
+
+        assertContains(message, "argument: 42, matcher: matcher<Amount>(), result: +")
+        assertContains(message, "argument: a, matcher: eq(b), result: -")
         assertFalse(message.contains("argument type mismatch"), "Message: $message")
     }
 }
