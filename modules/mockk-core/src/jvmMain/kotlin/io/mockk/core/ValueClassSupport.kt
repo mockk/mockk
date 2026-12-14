@@ -2,8 +2,11 @@ package io.mockk.core
 
 import io.mockk.core.ValueClassSupport.boxedValue
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import kotlin.coroutines.Continuation
+import kotlin.jvm.internal.Reflection
 import kotlin.reflect.KClass
+import kotlin.reflect.KDeclarationContainer
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty1
@@ -14,6 +17,7 @@ import kotlin.reflect.jvm.internal.KotlinReflectionInternalError
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaField
 import kotlin.reflect.jvm.javaGetter
+import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.kotlinFunction
 
 /**
@@ -103,11 +107,55 @@ actual object ValueClassSupport {
         try {
             kotlinFunction
         } catch (_: KotlinReflectionInternalError) {
+            kotlinFunctionSkippingUnmappableOrNull()
+        } catch (_: UnsupportedOperationException) {
+            null
+        } catch (_: AbstractMethodError) {
+            null
+        }
+
+    /**
+     * Finds the Kotlin function behind a Java [Method] as [kotlinFunction] does, but skips the
+     * functions that kotlin-reflect cannot map to a Java method.
+     *
+     * [kotlinFunction] compares the method with the Java method of the functions in its class
+     * or file, the functions of the same name first, and fails at the first function that it
+     * cannot map. kotlin-reflect cannot map a function with a context receiver ("Inconsistent
+     * number of parameters"). So a function with a context receiver made the lookup fail for
+     * another function of the same name (issue #1232). A `Result` returned by that function
+     * was then not unboxed, and the caller got it wrapped in a second `Result`.
+     */
+    private fun Method.kotlinFunctionSkippingUnmappableOrNull(): KFunction<*>? =
+        try {
+            declaringContainerOrNull()?.members?.filterIsInstance<KFunction<*>>()?.firstOrNull { function ->
+                try {
+                    function.javaMethod == this
+                } catch (_: KotlinReflectionInternalError) {
+                    false
+                } catch (_: UnsupportedOperationException) {
+                    false
+                }
+            }
+        } catch (_: KotlinReflectionInternalError) {
+            // kotlin-reflect cannot list the functions of some classes, such as `kotlin.Function0`.
             null
         } catch (_: UnsupportedOperationException) {
             null
         } catch (_: AbstractMethodError) {
             null
+        }
+
+    /**
+     * The class or the file whose functions [kotlinFunction] searches for a Java [Method],
+     * or `null` for a static method that is not declared in a file.
+     */
+    private fun Method.declaringContainerOrNull(): KDeclarationContainer? =
+        if (Modifier.isStatic(modifiers)) {
+            // The kinds of a file facade, a multi-file class facade and a multi-file class part
+            val kind = declaringClass.getAnnotation(Metadata::class.java)?.kind
+            if (kind in setOf(2, 4, 5)) Reflection.getOrCreateKotlinPackage(declaringClass) else null
+        } else {
+            declaringClass.kotlin
         }
 
     private fun findMatchingPropertyWithJavaGetter(method: Method): KProperty<*>? =
