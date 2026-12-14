@@ -13,6 +13,7 @@ import io.mockk.MockKGateway.VerificationResult
 import io.mockk.MockKSettings
 import io.mockk.RecordedCall
 import io.mockk.TypedMatcher
+import io.mockk.checkTypeWithParameterType
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.Ref
 import io.mockk.impl.log.SafeToString
@@ -21,6 +22,7 @@ import io.mockk.impl.stub.StubRepository
 import io.mockk.impl.verify.VerificationHelpers.formatCalls
 import io.mockk.impl.verify.VerificationHelpers.stackTrace
 import io.mockk.impl.verify.VerificationHelpers.stackTraces
+import kotlin.reflect.KClass
 import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.jvm.javaGetter
 
@@ -253,7 +255,8 @@ open class UnorderedCallVerifier(
         val str = StringBuilder()
         for ((i, arg) in invocation.args.withIndex()) {
             val argMatcher = matcher.args[i]
-            val (matches, typeMismatch) = matchArgForReport(argMatcher, arg)
+            val (matches, typeMismatch) =
+                matchArgForReport(argMatcher, arg, invocation.method.paramTypes.getOrNull(i))
             val argStr = safeToString.exec { arg.toStr() }
             val result =
                 if (typeMismatch) {
@@ -278,8 +281,11 @@ open class UnorderedCallVerifier(
     private fun matchArgForReport(
         argMatcher: Matcher<Any>,
         arg: Any?,
+        parameterType: KClass<*>?,
     ): Pair<Boolean, Boolean> {
-        if (arg != null && argMatcher is TypedMatcher && !argMatcher.checkType(arg)) {
+        // Check the type as InvocationMatcher does, so that the unboxed argument of a value-class
+        // parameter is not reported as a type mismatch.
+        if (arg != null && argMatcher is TypedMatcher && !argMatcher.checkTypeWithParameterType(arg, parameterType)) {
             return false to true
         }
         return try {

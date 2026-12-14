@@ -3,6 +3,7 @@ public final class io/mockk/APIKt {
 	public static final fun andThenJust (Lio/mockk/MockKAdditionalAnswerScope;Lio/mockk/Runs;)Lio/mockk/MockKAdditionalAnswerScope;
 	public static final fun checkEquals (Lio/mockk/MockKAssertScope;Ljava/lang/Object;)V
 	public static final fun checkEquals (Lio/mockk/MockKAssertScope;Ljava/lang/String;Ljava/lang/Object;)V
+	public static final fun checkTypeWithParameterType (Lio/mockk/TypedMatcher;Ljava/lang/Object;Lkotlin/reflect/KClass;)Z
 	public static final fun internalSubstitute (Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;
 	public static final fun internalSubstitute (Ljava/util/List;Ljava/util/Map;)Ljava/util/List;
 	public static final fun just (Lio/mockk/MockKStubScope;Lio/mockk/Awaits;)Lio/mockk/MockKAdditionalAnswerScope;
