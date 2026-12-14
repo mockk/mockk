@@ -10,7 +10,6 @@ import io.mockk.impl.recording.CallRound
 import io.mockk.impl.recording.CallRoundBuilder
 import io.mockk.impl.recording.CommonCallRecorder
 import io.mockk.impl.recording.SignedCall
-import kotlin.math.max
 import kotlin.reflect.KClass
 
 abstract class RecordingState(
@@ -206,7 +205,23 @@ abstract class RecordingState(
                 }.map(this::varArgTypeEstimation)
                 .maxOfOrNull { it } ?: 1
 
-        return max(regularArguments, varargArguments)
+        // A vararg of a boxed or generic type (vararg Boolean?, vararg T) is passed as an
+        // object array, so its type gives no estimation: estimate from its elements instead.
+        val varargElements =
+            builder()
+                .signedCalls
+                .flatMap {
+                    val varArgsArg = it.method.varArgsArg
+                    if (varArgsArg != -1) {
+                        (it.args.getOrNull(varArgsArg) as? Array<*>)?.toList().orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                }.mapNotNull { InternalPlatform.packRef(it) }
+                .map(this::typeEstimation)
+                .maxOfOrNull { it } ?: 1
+
+        return maxOf(regularArguments, varargArguments, varargElements)
     }
 
     private fun typeEstimation(it: Any): Int =
