@@ -111,6 +111,20 @@ abstract class RecordingState(
             matcher.method.paramTypes.isEmpty()
     }
 
+    /**
+     * A value-class result is unboxed by its synthetic `unbox-impl` method. When the result is the
+     * temporary mock of a call with a generic return type, such as `get(): T` of a `Repo<Amount>`,
+     * the unboxing is recorded as a call on that mock. It is not part of the chain the block stubs
+     * or verifies.
+     */
+    private fun callIsValueClassUnboxing(call: RecordedCall): Boolean {
+        val matcher = call.matcher
+        return matcher.method.name.endsWith("unbox-impl") &&
+            matcher.method.paramTypes.isEmpty()
+    }
+
+    private fun callIsUnboxing(call: RecordedCall): Boolean = callIsNumberUnboxing(call) || callIsValueClassUnboxing(call)
+
     private fun workaroundBoxedNumbers() {
         // issue #36
         if (recorder.calls.size == 1) {
@@ -119,13 +133,13 @@ abstract class RecordingState(
 
         val callsWithoutCasts =
             recorder.calls.filterNot {
-                callIsNumberUnboxing(it)
+                callIsUnboxing(it)
             }
 
         if (callsWithoutCasts.size != recorder.calls.size) {
             val callsWithCasts =
                 recorder.calls.filter {
-                    callIsNumberUnboxing(it)
+                    callIsUnboxing(it)
                 }
             log.debug { "Removed ${callsWithCasts.size} unboxing calls:\n${callsWithCasts.joinToString("\n")}" }
         }
