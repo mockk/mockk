@@ -263,6 +263,11 @@ class CarTest {
 }
 ```
 
+Like the JUnit 5 extension, the rule cleans up after every test: it calls `unmockkAll` when each test finishes, so
+object, static and constructor mocks do not leak from one test into the next. Stubs of regular mocks are not cleared
+by the rule; a regular mock shared across tests should still be re-stubbed at the start of each test to keep tests
+isolated from each other.
+
 #### Unnecessary stubbing check
 
 You can also make sure that all stubbed methods are useful - used at least once - by passing
@@ -323,8 +328,9 @@ fun calculateAddsValues1(@MockK car1: Car, @RelaxedMockK car2: Car) {
 }
 ```
 
-Finally, this extension will call `unmockkAll` and `clearAllMocks` in a `@AfterAll` callback, ensuring your test environment is clean after
-each test class execution.
+Finally, this extension calls `unmockkAll` and `clearAllMocks` after every test (in an `@AfterEach` callback under the
+default `PER_METHOD` test-instance lifecycle), ensuring your test environment is clean for each test; with the
+`PER_CLASS` lifecycle the same cleanup runs once in an `@AfterAll` callback, after the class.
 You can disable this behavior by adding the `@MockKExtension.KeepMocks` annotation to your class or globally by setting
 the `mockk.junit.extension.keepmocks=true` property.
 (Since v1.13.11)
@@ -336,8 +342,32 @@ inline instrumentation, so suites that mock the same classes in every test pay f
 this option, mocks stay registered in MockK until `clearAllStubsFromMemory` is called.
 Alternatively, since `clearAllMocks` by default (`currentThreadOnly=false`) is not thread-safe, if you need to run test in parallel you can add the
 `MockKExtension.RequireParallelTesting` annotation to your class or set the `mockk.junit.extension.requireParallelTesting=true`
-property to disable calling it in the `@AfterAll` callback.
+property to disable calling it in the `@AfterEach` callback.
 If `clearAllMocks` is explicitly called, you can supply `clearAllMocks(currentThreadOnly = true)` so that it only clears mocks created within the same thread (since v1.13.12).
+
+#### Per-test mock isolation
+
+Mocks are isolated on a per-test basis: under the default `PER_METHOD` lifecycle the extension clears the stubs of all
+mocks after every test, so stubs declared in one test never leak into the next.
+This is deliberate - a stub that survives a test would let one test's setup change another test's behavior.
+It has one visible consequence: a mock shared across tests, such as a field in the companion object or a mock created
+once in a `@MethodSource` provider for parameterized tests, loses its `every { ... }` stubs after the first test, and
+the next test fails with `no answer found for ...`.
+The recommended way to deal with this is to give each test its own mocks: declare them as instance fields (fresh test
+instance per test under `PER_METHOD`), create them in the test body or `@BeforeEach`, or re-stub shared mocks at the
+start of each test.
+
+If you knowingly need shared mocks to keep their stubs across tests, there are optional escape hatches, but they are
+**not recommended**: they trade away the isolation the cleanup provides, so stubs and recorded calls from one test
+become visible to the following ones.
+
+- `@TestInstance(TestInstance.Lifecycle.PER_CLASS)` on the class moves the cleanup to `@AfterAll`, so stubs survive
+  between the tests of that class.
+- `@MockKExtension.KeepMocks` on the class (or the `mockk.junit.extension.keepmocks=true` property) skips the cleanup
+  entirely; anything a test leaves behind then leaks into every following test in the run.
+
+Both escape hatches also keep object, static and constructor mocks alive between tests, and recorded calls accumulate
+across tests, so `verify` blocks may observe calls made by earlier tests.
 
 #### Automatic verification confirmation
 
