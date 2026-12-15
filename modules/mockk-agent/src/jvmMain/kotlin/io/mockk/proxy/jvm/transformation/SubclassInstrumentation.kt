@@ -71,6 +71,11 @@ internal class SubclassInstrumentation(
      * its graph by return type (`InliningClassTransformer` builds it from
      * [MethodGraph.Compiler.forJVMHierarchy]), so the subclass path simply matches it.
      *
+     * A covariant override is split by the same key (`Sub.getSeries(): SubSeries` beside
+     * `Base.getSeries(): BaseSeries`). Those two descriptors are one member, and
+     * `SubclassProxyBridgeResolver` records a call through either of them against the override.
+     * Unrelated return types, as in the overload pair above, are left alone.
+     *
      * `Object.finalize` filtering: an interface-declared `finalize()` taking no arguments and
      * returning `Unit` shares the `finalize()V` key with the concrete `Object.finalize` even under
      * the return-type-aware harmonizer. The node is represented by the concrete `Object` one,

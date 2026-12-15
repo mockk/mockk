@@ -32,6 +32,11 @@ public final class io/mockk/proxy/jvm/advice/OriginMethodResolver {
 	public final fun resolve (Ljava/lang/reflect/Method;Ljava/lang/String;)Ljava/lang/reflect/Method;
 }
 
+public final class io/mockk/proxy/jvm/advice/SubclassProxyBridgeResolver {
+	public static final field INSTANCE Lio/mockk/proxy/jvm/advice/SubclassProxyBridgeResolver;
+	public final fun resolve (Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/reflect/Method;
+}
+
 public class io/mockk/proxy/jvm/advice/jvm/JvmMockKConstructorProxyAdvice {
 	public static final field Companion Lio/mockk/proxy/jvm/advice/BaseAdvice$Companion;
 	public fun <init> (Lio/mockk/proxy/jvm/advice/jvm/MockHandlerMap;)V
