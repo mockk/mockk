@@ -3,14 +3,20 @@ package io.mockk.core
 import io.mockk.core.ValueClassSupport.boxedValue
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.KClass
 import kotlin.reflect.KDeclarationContainer
 import kotlin.reflect.KFunction
+import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty1
+import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
+import kotlin.reflect.KVisibility
+import kotlin.reflect.full.allSupertypes
+import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.full.isSuperclassOf
 import kotlin.reflect.jvm.internal.KotlinReflectionInternalError
@@ -18,6 +24,7 @@ import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaField
 import kotlin.reflect.jvm.javaGetter
 import kotlin.reflect.jvm.javaMethod
+import kotlin.reflect.jvm.jvmErasure
 import kotlin.reflect.jvm.kotlinFunction
 
 /**
@@ -84,6 +91,11 @@ actual object ValueClassSupport {
             // Don't unbox for nullable primitives or suspend functions returning primitives
             isExpectedTypeValueClass && (isReturnNullable && isPrimitive) -> this
             isExpectedTypeValueClass && (kFunction?.isSuspend == true && isPrimitive) -> this
+            // Don't unbox for suspend overrides of a declaration with another return type, which return it boxed
+            isExpectedTypeValueClass && kFunction?.isSuspend == true &&
+                overridesOtherReturnTypeCache.getOrPut(method) {
+                    kFunction.overridesOtherReturnType(method.declaringClass.kotlin, resultType)
+                } -> this
             // Unbox when returning the value class type directly
             isExpectedTypeValueClass -> this.boxedValue
             // Unbox for properties unless it's a nullable primitive
@@ -157,6 +169,53 @@ actual object ValueClassSupport {
         } else {
             declaringClass.kotlin
         }
+
+    /**
+     * Returns `true` if this function overrides a function of [declaringClass]'s supertypes whose
+     * return type is not [valueClass], such as a type parameter or a supertype.
+     *
+     * A suspend function returns a value class unboxed only if every function it overrides returns
+     * the same value class. Otherwise the compiler returns it boxed, and it must not be unboxed.
+     * An overridden function is one of the same name whose parameter types, with the supertype's
+     * type arguments, have the same JVM erasure.
+     */
+    private fun KFunction<*>.overridesOtherReturnType(
+        declaringClass: KClass<*>,
+        valueClass: KClass<*>,
+    ): Boolean =
+        try {
+            val parameterErasures = parameters.filter { it.kind != KParameter.Kind.INSTANCE }.map { it.kind to it.type.jvmErasure }
+            declaringClass.allSupertypes.any { supertype ->
+                val superclass = supertype.classifier as? KClass<*> ?: return@any false
+                superclass.declaredFunctions.any { function ->
+                    function.name == name &&
+                        function.isSuspend &&
+                        function.visibility != KVisibility.PRIVATE &&
+                        function.returnType.classifier != valueClass &&
+                        function.parameters.filter { it.kind != KParameter.Kind.INSTANCE }.map {
+                            it.kind to it.type.jvmErasureIn(superclass, supertype)
+                        } == parameterErasures
+                }
+            }
+        } catch (_: KotlinReflectionInternalError) {
+            false
+        } catch (_: UnsupportedOperationException) {
+            false
+        } catch (_: AbstractMethodError) {
+            false
+        }
+
+    /**
+     * JVM erasure of this type of a [superclass] member, with [superclass]'s type parameters
+     * replaced by the type arguments of [supertype].
+     */
+    private fun KType.jvmErasureIn(
+        superclass: KClass<*>,
+        supertype: KType,
+    ): KClass<*> {
+        val index = superclass.typeParameters.indexOf(classifier)
+        return (if (index >= 0) supertype.arguments[index].type else null)?.jvmErasure ?: jvmErasure
+    }
 
     private fun findMatchingPropertyWithJavaGetter(method: Method): KProperty<*>? =
         try {
@@ -325,6 +384,11 @@ actual object ValueClassSupport {
     }
 
     private val valueClassFieldCache = mutableMapOf<KClass<out Any>, KProperty1<out Any, *>>()
+
+    /**
+     * Cached results of [overridesOtherReturnType] per suspend function returning a value class.
+     */
+    private val overridesOtherReturnTypeCache = ConcurrentHashMap<Method, Boolean>()
 
     /**
      * Cached [Method]s to synthetic `unbox-impl` methods.
