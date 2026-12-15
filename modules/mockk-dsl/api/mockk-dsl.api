@@ -377,7 +377,8 @@ public abstract interface class io/mockk/InternalRef {
 }
 
 public final class io/mockk/Invocation {
-	public fun <init> (Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public fun <init> (Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/Object;
 	public final fun component2 ()Ljava/lang/Object;
 	public final fun component3 ()Lio/mockk/MethodDescription;
@@ -386,14 +387,16 @@ public final class io/mockk/Invocation {
 	public final fun component6 ()Lkotlin/jvm/functions/Function0;
 	public final fun component7 ()Lkotlin/jvm/functions/Function0;
 	public final fun component8 ()Lkotlin/jvm/functions/Function0;
-	public final fun copy (Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Lio/mockk/Invocation;
-	public static synthetic fun copy$default (Lio/mockk/Invocation;Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/mockk/Invocation;
+	public final fun component9 ()Lkotlin/jvm/functions/Function1;
+	public final fun copy (Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Lio/mockk/Invocation;
+	public static synthetic fun copy$default (Lio/mockk/Invocation;Ljava/lang/Object;Ljava/lang/Object;Lio/mockk/MethodDescription;Ljava/util/List;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lio/mockk/Invocation;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArgs ()Ljava/util/List;
 	public final fun getCallStack ()Lkotlin/jvm/functions/Function0;
 	public final fun getFieldValueProvider ()Lkotlin/jvm/functions/Function0;
 	public final fun getMethod ()Lio/mockk/MethodDescription;
 	public final fun getOriginalCall ()Lkotlin/jvm/functions/Function0;
+	public final fun getOriginalCallWithArgs ()Lkotlin/jvm/functions/Function1;
 	public final fun getSelf ()Ljava/lang/Object;
 	public final fun getStub ()Ljava/lang/Object;
 	public final fun getTimestamp ()J
@@ -533,6 +536,7 @@ public final class io/mockk/MockKAnswerScope {
 	public final fun boxedArgument (Lkotlin/reflect/KClass;Ljava/lang/Object;)Ljava/lang/Object;
 	public final fun callOriginal ()Ljava/lang/Object;
 	public final fun captured (Ljava/util/List;)Ljava/lang/Object;
+	public final fun coCallOriginal (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getArgs ()Ljava/util/List;
 	public final fun getCall ()Lio/mockk/Call;
 	public final fun getFieldValue ()Ljava/lang/Object;

@@ -31,6 +31,7 @@ internal class Interceptor(
                 ),
                 self,
                 originalMethod,
+                method,
             )
         // Delegate to handler and unbox value-class results if needed for the return type.
         return handler

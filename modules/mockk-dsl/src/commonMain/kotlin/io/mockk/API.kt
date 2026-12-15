@@ -10,6 +10,8 @@ import io.mockk.MockKGateway.ExclusionParameters
 import io.mockk.MockKGateway.VerificationParameters
 import kotlinx.coroutines.awaitCancellation
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty
@@ -3266,8 +3268,78 @@ class MockKAnswerScope<T, B>(
 
     val nothing = null
 
+    /**
+     * Invokes the original method and returns its result.
+     *
+     * For a suspend original method, the original is invoked with the caller's continuation:
+     * its result comes back into the *caller*, not into the answer block. Inside `coAnswers`
+     * this only works when the block returns the result of [callOriginal] untouched (the
+     * original's suspension marker propagates to the caller). Consuming the result in the
+     * block corrupts the caller's coroutine, so that failure is reported as a
+     * [MockKException] pointing to [coCallOriginal]
+     * (https://github.com/mockk/mockk/issues/1215).
+     */
     @Suppress("UNCHECKED_CAST")
-    fun callOriginal(): T = call.invocation.originalCall.invoke() as T
+    fun callOriginal(): T {
+        val invocation = call.invocation
+        val withArgs = invocation.originalCallWithArgs
+        val context = OriginalCallContext.currentOrNull
+        if (withArgs != null && invocation.method.isSuspend && context != null) {
+            val callerContinuation = invocation.args.lastOrNull() as? Continuation<*>
+            if (callerContinuation != null) {
+                // Hand the original a guarded completion of the caller instead of the raw
+                // one, so the answer machinery can drop the original's late resume when the
+                // block ends with anything other than the untouched suspension marker
+                // (https://github.com/mockk/mockk/issues/1215).
+                val result = withArgs(invocation.args.dropLast(1) + context.wrapCompletion(callerContinuation))
+                if (result === COROUTINE_SUSPENDED) {
+                    context.markOriginalPending()
+                }
+                return result as T
+            }
+        }
+        return invocation.originalCall() as T
+    }
+
+    /**
+     * Invokes the original method and suspends the answer block until it completes,
+     * returning its real result. The suspend counterpart of [callOriginal], for use inside
+     * `coAnswers` blocks when the original method itself suspends
+     * (https://github.com/mockk/mockk/issues/1215).
+     *
+     * Unlike [callOriginal], the original is invoked with the answer block's own
+     * continuation instead of the caller's, so the result comes back into the block and the
+     * block can keep running after it:
+     *
+     * ```kotlin
+     * coEvery { obj.compute(x) } coAnswers { coCallOriginal() + 1 }
+     * ```
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun coCallOriginal(): T {
+        val invocation = call.invocation
+        if (!invocation.method.isSuspend) {
+            return invocation.originalCall() as T
+        }
+        val withArgs =
+            invocation.originalCallWithArgs
+                ?: throw MockKException(
+                    "coCallOriginal() is not supported here: this mock maker cannot re-invoke " +
+                        "the original method with a different continuation. It requires the " +
+                        "instrumented JVM mock maker " +
+                        "(see https://github.com/mockk/mockk/issues/1215)",
+                )
+
+        return suspendCoroutineUninterceptedOrReturn<Any?> { blockContinuation ->
+            val callerContinuation = invocation.args.lastOrNull() as? Continuation<*>
+            val args =
+                when (callerContinuation) {
+                    null -> invocation.args + blockContinuation
+                    else -> invocation.args.dropLast(1) + blockContinuation
+                }
+            withArgs(args)
+        } as T
+    }
 
     @Suppress("UNCHECKED_CAST")
     val value: B
@@ -5460,6 +5532,7 @@ data class Invocation(
     val callStack: () -> List<StackElement>,
     val originalCall: () -> Any?,
     val fieldValueProvider: BackingFieldValueProvider,
+    val originalCallWithArgs: ((List<Any?>) -> Any?)? = null,
 ) {
     fun substitute(map: Map<Any, Any>) =
         Invocation(

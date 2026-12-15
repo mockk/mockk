@@ -132,12 +132,14 @@ class ConstructorStub(
         self: Any,
         method: MethodDescription,
         originalCall: () -> Any?,
+        originalCallWithArgs: ((List<Any?>) -> Any?)?,
         args: Array<out Any?>,
         fieldValueProvider: BackingFieldValueProvider,
     ) = stub.handleInvocation(
         self,
         method,
         originalCall,
+        originalCallWithArgs,
         args,
         fieldValueProvider,
     )
