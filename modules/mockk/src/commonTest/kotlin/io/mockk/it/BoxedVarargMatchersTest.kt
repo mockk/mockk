@@ -42,6 +42,17 @@ class BoxedVarargMatchersTest {
     }
 
     @Test
+    fun matchesAnyGenericNullableBooleansCalledWithNulls() {
+        repeat(REPEATS) {
+            val mock = mockk<Flags>()
+            every { mock.items<Boolean?>(any(), any()) } returns 1
+
+            assertEquals(1, mock.items<Boolean?>(null, null))
+            assertEquals(1, mock.items<Boolean?>(true, null))
+        }
+    }
+
+    @Test
     fun matchesNullableBooleanNextToAnyMatcher() {
         repeat(REPEATS) {
             val mock = mockk<Flags>()
