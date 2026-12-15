@@ -23,6 +23,12 @@ internal object BridgeMethodResolver {
         findBridgedMethod(bridge)
             ?.takeIf { it.accepts(arguments) }
 
+    /** Whether [method] can be invoked with [arguments] without a cast or unboxing failure. */
+    fun acceptsArguments(
+        method: Method,
+        arguments: Array<Any?>,
+    ): Boolean = method.accepts(arguments)
+
     fun findBridgedMethod(bridge: Method): Method? {
         var clazz: Class<*>? = bridge.declaringClass
         while (clazz != null) {

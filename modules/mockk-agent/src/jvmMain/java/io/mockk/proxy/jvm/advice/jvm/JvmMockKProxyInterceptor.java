@@ -4,6 +4,7 @@ import io.mockk.proxy.jvm.advice.BaseAdvice;
 import io.mockk.proxy.jvm.advice.ProxyAdviceId;
 import io.mockk.proxy.jvm.dispatcher.JvmMockKDispatcher;
 import io.mockk.proxy.jvm.advice.OriginMethodResolver;
+import io.mockk.proxy.jvm.advice.SubclassProxyBridgeResolver;
 import io.mockk.proxy.jvm.util.DefaultInterfaceMethodResolver;
 import net.bytebuddy.implementation.bind.annotation.*;
 
@@ -29,7 +30,7 @@ public class JvmMockKProxyInterceptor extends BaseAdvice {
             return originalMethod.call();
         }
 
-        return dispatcher.handle(self, OriginMethodResolver.INSTANCE.resolve(method, origin), args, originalMethod);
+        return dispatcher.handle(self, resolve(self, method, origin, args), args, originalMethod);
     }
 
     @RuntimeType
@@ -44,9 +45,19 @@ public class JvmMockKProxyInterceptor extends BaseAdvice {
             return null;
         }
 
-        Method trueMethod = OriginMethodResolver.INSTANCE.resolve(method, origin);
+        Method trueMethod = resolve(self, method, origin, args);
         return dispatcher.handle(self, trueMethod, args, DefaultInterfaceMethodResolver.Companion.getDefaultImplementationOrNull$mockk_agent(self, trueMethod, args));
 
+    }
+
+    /**
+     * The method a proxy call is recorded against. Byte Buddy's {@code @Origin Method} is
+     * corrected when it was cross-wired to the wrong return-type overload, and a supertype
+     * signature of a covariant override is then recorded as the override itself.
+     */
+    private static Method resolve(Object self, Method method, String origin, Object[] args) {
+        Method trueMethod = OriginMethodResolver.INSTANCE.resolve(method, origin);
+        return SubclassProxyBridgeResolver.INSTANCE.resolve(self, trueMethod, args);
     }
 
 }
