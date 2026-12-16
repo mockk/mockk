@@ -10,6 +10,7 @@ import io.mockk.impl.InternalPlatform
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.stub.StubRepository
 import io.mockk.proxy.MockKInvocationHandler
+import io.mockk.proxy.MockKOriginalCallWithArgs
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -66,11 +67,30 @@ object JvmMockFactoryHelper {
                 {
                     handleOriginalCall(originalCall, method, stub)
                 },
+                originalCallWithArgs(originalCall, method, stub),
                 args,
                 findBackingField(self, method),
             )
         }
     }
+
+    /**
+     * A re-invocation of the original method with caller-supplied arguments, used by the
+     * answer scope's `coCallOriginal()` and the guarded `callOriginal()` path to substitute
+     * the continuation a suspend original is invoked with (#1215). Only the instrumented
+     * mock maker's callable supports that; `null` everywhere else, so the answer scope
+     * falls back to the plain original call or reports the missing support.
+     */
+    private fun originalCallWithArgs(
+        originalMethod: Callable<*>?,
+        method: Method,
+        stub: Stub,
+    ): ((List<Any?>) -> Any?)? =
+        (originalMethod as? MockKOriginalCallWithArgs)?.let { callable ->
+            { newArgs: List<Any?> ->
+                handleOriginalCall({ callable.callWithArgs(newArgs.toTypedArray()) }, method, stub)
+            }
+        }
 
     private fun findBackingField(
         clazz: KClass<*>,
@@ -141,8 +161,16 @@ object JvmMockFactoryHelper {
             throw MockKException("No way to call original method ${method.toDescription()}")
         }
 
-        return try {
-            originalMethod.call()
+        return handleOriginalCall({ originalMethod.call() }, method, stub)
+    }
+
+    private fun handleOriginalCall(
+        invokeOriginal: () -> Any?,
+        method: Method,
+        stub: Stub,
+    ): Any? =
+        try {
+            invokeOriginal()
         } catch (ex: InvocationTargetException) {
             val cause = ex.cause ?: throw ex
 
@@ -152,7 +180,6 @@ object JvmMockFactoryHelper {
                 cause
             }
         }
-    }
 
     /**
      * Unit tests on the JVM get their android.jar classes from the mockable jar the Android

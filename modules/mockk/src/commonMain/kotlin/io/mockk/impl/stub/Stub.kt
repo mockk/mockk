@@ -88,10 +88,18 @@ interface Stub : Disposable {
 
     fun clear(options: MockKGateway.ClearOptions)
 
+    /**
+     * [originalCallWithArgs], when the platform mock factory supports it, re-invokes the
+     * original method with the given arguments. Suspend methods carry the caller's
+     * continuation as their last argument, so replacing it lets the answer scope run the
+     * original with a different one (`coCallOriginal()` and the guarded `callOriginal()`
+     * path, issue #1215). `null` on platforms without that support.
+     */
     fun handleInvocation(
         self: Any,
         method: MethodDescription,
         originalCall: () -> Any?,
+        originalCallWithArgs: ((List<Any?>) -> Any?)?,
         args: Array<out Any?>,
         fieldValueProvider: BackingFieldValueProvider,
     ): Any?

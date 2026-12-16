@@ -1,6 +1,8 @@
 package io.mockk
 
 import kotlin.coroutines.Continuation
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.math.min
 
 /**
@@ -34,14 +36,56 @@ data class CoFunctionAnswer<T>(
     override fun answer(call: Call): T {
         val lastParam = call.invocation.args.lastOrNull()
         return if (lastParam is Continuation<*>) {
-            InternalPlatformDsl
-                .coroutineCall {
-                    answerFunc(call)
-                }.callWithContinuation(lastParam)
+            OriginalCallContext.install {
+                answerWithCallerContinuation(call, lastParam)
+            }
         } else {
             InternalPlatformDsl.runCoroutine {
                 answerFunc(call)
             }
+        }
+    }
+
+    /**
+     * Runs the block with the caller's continuation and settles the [OriginalCallContext]
+     * afterwards (https://github.com/mockk/mockk/issues/1215).
+     *
+     * While the block runs, `callOriginal()` may hand the original method a guarded
+     * completion of the caller. If the original suspended, the block's own outcome decides
+     * the fate of the original's late resume: returning the suspension marker untouched
+     * forwards it (the supported delegation shape), any other outcome drops it - the caller
+     * is already completed, and a second completion would be the fatal coroutine error.
+     * A failing block additionally surfaces as a [MockKException] pointing to
+     * `coCallOriginal()` instead of whatever the leaked marker caused in the block.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun answerWithCallerContinuation(
+        call: Call,
+        callerContinuation: Continuation<*>,
+    ): T {
+        val context = OriginalCallContext.currentOrNull
+        try {
+            val result =
+                InternalPlatformDsl
+                    .coroutineCall {
+                        answerFunc(call)
+                    }.callWithContinuation(callerContinuation)
+
+            if (context != null && context.isOriginalPending() && result !== COROUTINE_SUSPENDED) {
+                context.cancelLateResume()
+            }
+            return result as T
+        } catch (ex: CancellationException) {
+            if (context != null && context.isOriginalPending()) {
+                context.cancelLateResume()
+            }
+            throw ex
+        } catch (ex: Throwable) {
+            if (context != null && context.isOriginalPending()) {
+                context.cancelLateResume()
+                throw MockKException(CALL_ORIGINAL_MISUSE_MESSAGE, ex)
+            }
+            throw ex
         }
     }
 

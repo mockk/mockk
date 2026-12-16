@@ -374,6 +374,7 @@ open class MockKStub(
         self: Any,
         method: MethodDescription,
         originalCall: () -> Any?,
+        originalCallWithArgs: ((List<Any?>) -> Any?)?,
         args: Array<out Any?>,
         fieldValueProvider: BackingFieldValueProvider,
     ): Any? {
@@ -418,6 +419,7 @@ open class MockKStub(
                 },
                 originalPlusToString,
                 fieldValueProvider,
+                originalCallWithArgs,
             )
 
         return gatewayAccess.callRecorder().call(invocation)

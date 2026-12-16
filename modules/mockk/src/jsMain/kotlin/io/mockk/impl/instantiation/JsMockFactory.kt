@@ -107,6 +107,7 @@ internal class StubProxyHandler(
                 false,
             ),
             { originalCall(target, receiver, arrayOf<Any>()) },
+            null,
             arrayOf(),
             { null },
         )
@@ -139,6 +140,7 @@ internal class StubProxyHandler(
                 false,
             ),
             { originalCall(target, thisValue, args) },
+            null,
             args.map { unboxChar(it) }.toTypedArray(),
             { null },
         )
