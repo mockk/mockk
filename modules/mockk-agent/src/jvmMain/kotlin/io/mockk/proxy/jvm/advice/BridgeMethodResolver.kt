@@ -29,16 +29,38 @@ internal object BridgeMethodResolver {
         arguments: Array<Any?>,
     ): Boolean = method.accepts(arguments)
 
-    fun findBridgedMethod(bridge: Method): Method? {
+    fun findBridgedMethod(bridge: Method): Method? = findCandidates(bridge).singleOrNull()
+
+    /**
+     * Whether [bridge] is the method a class inherits a default interface method body through. The
+     * Kotlin compiler flags the method that calls the interface's `DefaultImpls` as a bridge, but no
+     * other method stands behind it.
+     */
+    fun callsDefaultImpls(bridge: Method): Boolean =
+        findCandidates(bridge).isEmpty() &&
+            bridge.declaringClass.declaredMethods.none { !it.isBridge && it.name.startsWith("${bridge.name}-") } &&
+            bridge.declaringClass.interfaces.any { it.defaultImplsDeclare(bridge) }
+
+    private fun Class<*>.defaultImplsDeclare(bridge: Method): Boolean =
+        declaredClasses.any { defaultImpls ->
+            defaultImpls.simpleName == "DefaultImpls" &&
+                defaultImpls.declaredMethods.any {
+                    Modifier.isStatic(it.modifiers) &&
+                        it.name == bridge.name &&
+                        it.parameterTypes.contentEquals(arrayOf(this, *bridge.parameterTypes))
+                }
+        }
+
+    private fun findCandidates(bridge: Method): List<Method> {
         var clazz: Class<*>? = bridge.declaringClass
         while (clazz != null) {
             val candidates = clazz.declaredMethods.filter { it.isBridgedBy(bridge) }
             if (candidates.isNotEmpty()) {
-                return candidates.singleOrNull()
+                return candidates
             }
             clazz = clazz.superclass
         }
-        return null
+        return emptyList()
     }
 
     private fun Method.isBridgedBy(bridge: Method): Boolean =

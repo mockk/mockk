@@ -33,7 +33,7 @@ internal open class BaseAdvice(
             return null
         }
 
-        if (!method.isBridge) {
+        if (!method.isBridge || BridgeMethodResolver.callsDefaultImpls(method)) {
             return Interceptor(handler, self, method, arguments)
         }
 
