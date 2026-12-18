@@ -6,6 +6,7 @@ import io.mockk.InternalPlatformDsl
 import io.mockk.MethodDescription
 import io.mockk.MockKException
 import io.mockk.core.ValueClassSupport.innermostBoxedClass
+import io.mockk.core.ValueClassSupport.isBoxedWhenNullable
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.stub.StubRepository
@@ -338,9 +339,16 @@ object JvmMockFactoryHelper {
                 is KClass<*> -> kotlinReturnType
                 else -> returnType.kotlin
             }
-        // Use innermostBoxedClass for all value classes (nullable or not) to handle nested value classes
-        // while preventing infinite recursion (issues #1103, #1308, #1475)
-        val returnType: KClass<*> = returnTypeClass.innermostBoxedClass()
+        // Use innermostBoxedClass for value classes to handle nested value classes
+        // while preventing infinite recursion (issues #1103, #1308, #1475).
+        // A nullable value class over a primitive or a nullable type (e.g. Amount?, Result<T>?) is returned
+        // boxed, so keep the class itself (issue #1696)
+        val returnType: KClass<*> =
+            if (returnTypeNullable && returnTypeClass.isBoxedWhenNullable) {
+                returnTypeClass
+            } else {
+                returnTypeClass.innermostBoxedClass()
+            }
 
         val androidCompatibleReturnType =
             if (returnType.qualifiedName in androidUnsupportedTypes) {

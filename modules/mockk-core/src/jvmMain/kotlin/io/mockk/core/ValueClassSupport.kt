@@ -88,8 +88,9 @@ actual object ValueClassSupport {
         return when {
             // Don't unbox when returning via supertype or interface
             isExpectedTypeSupertype -> this
-            // Don't unbox for nullable primitives or suspend functions returning primitives
-            isExpectedTypeValueClass && (isReturnNullable && isPrimitive) -> this
+            // Don't unbox for nullable value classes the compiler keeps boxed (a primitive or nullable
+            // underlying type, e.g. Result<T>?, issue #1696) or suspend functions returning primitives
+            isExpectedTypeValueClass && (isReturnNullable && resultType.isBoxedWhenNullable) -> this
             isExpectedTypeValueClass && (kFunction?.isSuspend == true && isPrimitive) -> this
             // Don't unbox for suspend overrides of a declaration with another return type, which return it boxed
             isExpectedTypeValueClass && kFunction?.isSuspend == true &&
@@ -382,6 +383,16 @@ actual object ValueClassSupport {
             boxed.innermostBoxedClass(maxDepth - 1)
         }
     }
+
+    /**
+     * Returns `true` if this is a **`value class`** the compiler keeps boxed when its type is nullable:
+     * its underlying type is a primitive (or a value class over one), or it is itself nullable,
+     * as in [Result] (issue #1696).
+     */
+    val KClass<*>.isBoxedWhenNullable: Boolean
+        get() =
+            isValue_safe &&
+                (innermostBoxedClass().java.isPrimitive || boxedProperty.returnType.isMarkedNullable)
 
     private val valueClassFieldCache = mutableMapOf<KClass<out Any>, KProperty1<out Any, *>>()
 
