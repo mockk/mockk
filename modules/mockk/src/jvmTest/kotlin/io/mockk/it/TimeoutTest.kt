@@ -176,6 +176,29 @@ class TimeoutTest {
     }
 
     @Test
+    fun wasNotCalledOnMethodCallResultOkIfCalledAfterTimeout() {
+        launch {
+            delay(800)
+            mock1.run()
+        }
+
+        verify(timeout = 500) {
+            mock1.run() wasNot Called
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWaitsOnlyUntilTheTimeout() {
+        val start = System.currentTimeMillis()
+        verify(timeout = 500) {
+            mock1.run() wasNot Called
+        }
+        val duration = System.currentTimeMillis() - start
+
+        assertTrue(duration < 750, "waiting too long: $duration ms")
+    }
+
+    @Test
     fun exactlyZeroFailsIfCalledBeforeTimeout() {
         launch {
             delay(200)
