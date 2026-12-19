@@ -19,6 +19,7 @@ import kotlin.reflect.full.allSupertypes
 import kotlin.reflect.full.declaredFunctions
 import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.full.isSuperclassOf
+import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.internal.KotlinReflectionInternalError
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaField
@@ -64,8 +65,8 @@ actual object ValueClassSupport {
         // This avoids calling mocked/intercepted property getters.
         if (expectedReturnType !is KClass<*>) {
             val method = resultType.resolveUnboxMethodOrNull()
-            if (method != null) {
-                method.invoke(this) ?: return null
+            if (method != null && method.invoke(this) == null && !resultType.canWrapNull()) {
+                return null
             }
             return this
         }
@@ -103,6 +104,18 @@ actual object ValueClassSupport {
             kProperty != null && !(isReturnNullable && isPrimitive) -> this.boxedValue
             // Default: don't unbox
             else -> this
+        }
+    }
+
+    // A null unbox-impl result can be the payload of a real instance, including
+    // when the compiler flattens a nested value class into the same JVM field.
+    private fun KClass<*>.canWrapNull(): Boolean {
+        val type = primaryConstructor?.parameters?.singleOrNull()?.type ?: return false
+        if (type.isMarkedNullable) return true
+        return when (val classifier = type.classifier) {
+            is KTypeParameter -> classifier.upperBounds.all { it.isMarkedNullable }
+            is KClass<*> -> classifier.isValue_safe && classifier.canWrapNull()
+            else -> false
         }
     }
 

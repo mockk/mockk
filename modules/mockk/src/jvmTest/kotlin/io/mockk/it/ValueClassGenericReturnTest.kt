@@ -5,6 +5,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -23,6 +24,21 @@ class ValueClassGenericReturnTest {
     @JvmInline
     value class Tag(
         val value: String,
+    )
+
+    @JvmInline
+    value class OptionalTag(
+        val value: String?,
+    )
+
+    @JvmInline
+    value class NestedTag(
+        val tag: OptionalTag,
+    )
+
+    @JvmInline
+    value class Box<T>(
+        val value: T,
     )
 
     interface Repository<T> {
@@ -63,6 +79,42 @@ class ValueClassGenericReturnTest {
         val result: Any? = repository.get()
 
         assertTrue(result == Tag("one"), "result: $result")
+    }
+
+    @Test
+    fun functionTypeParameterPreservesNullPayload() {
+        val transaction = mockk<Transaction>()
+        every { transaction.execute<OptionalTag>(any()) } returns OptionalTag(null)
+
+        val result: OptionalTag = transaction.execute { OptionalTag(null) }
+
+        assertEquals(OptionalTag(null), result)
+    }
+
+    @Test
+    fun classTypeParameterDistinguishesNullPayloadFromNullReference() {
+        val repository = mockk<Repository<OptionalTag?>>()
+        every { repository.find(1) } returns OptionalTag(null)
+        every { repository.find(2) } returns null
+
+        assertEquals(OptionalTag(null), repository.find(1))
+        assertNull(repository.find(2))
+    }
+
+    @Test
+    fun nestedValueClassPreservesNullPayload() {
+        val repository = mockk<Repository<NestedTag>>()
+        every { repository.get() } returns NestedTag(OptionalTag(null))
+
+        assertEquals(NestedTag(OptionalTag(null)), repository.get())
+    }
+
+    @Test
+    fun genericValueClassPreservesNullPayload() {
+        val repository = mockk<Repository<Box<String?>>>()
+        every { repository.get() } returns Box<String?>(null)
+
+        assertEquals(Box<String?>(null), repository.get())
     }
 
     @Test
