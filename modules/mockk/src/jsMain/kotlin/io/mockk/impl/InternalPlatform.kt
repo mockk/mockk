@@ -1,6 +1,7 @@
 package io.mockk.impl
 
 import io.mockk.InternalPlatformDsl
+import io.mockk.MethodDescription
 import io.mockk.StackElement
 import io.mockk.impl.platform.CommonIdentityHashMapOf
 import io.mockk.impl.platform.CommonRef
@@ -94,4 +95,9 @@ actual object InternalPlatform {
         }
 
     actual fun getMockKeys(mocks: List<Any>): List<Any> = keys
+
+    internal actual fun boundReturnType(
+        mockedType: KClass<*>,
+        method: MethodDescription,
+    ): KClass<*>? = null
 }
