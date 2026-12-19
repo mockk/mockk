@@ -51,8 +51,11 @@ class LCSMatchingAlgo(
 
         backTrackCalls(allCalls.size - 1, verificationSequence.size - 1)
 
-        // match only if all matchers present
-        return nEdits.getOrNull(allCalls.size - 1)?.getOrNull(verificationSequence.size - 1) == verificationSequence.size
+        // match only if all matchers present.
+        // An empty sequence has no matchers to place, so it matches without any call
+        // (the lookup below cannot answer for a zero-sized dimension).
+        return verificationSequence.isEmpty() ||
+            nEdits.getOrNull(allCalls.size - 1)?.getOrNull(verificationSequence.size - 1) == verificationSequence.size
     }
 
     private tailrec fun backTrackCalls(
