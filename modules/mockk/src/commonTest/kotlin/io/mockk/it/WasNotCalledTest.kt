@@ -5,15 +5,18 @@ import io.mockk.MockKException
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import io.mockk.verifySequence
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class WasNotCalledTest {
     val mock = mockk<MockCls>()
@@ -154,6 +157,66 @@ class WasNotCalledTest {
         verifySequence {
             mock.flowOp(1, 2) wasNot Called
         }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInOrderVerification() {
+        verifyOrder { mock.stringOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMockedObjectInOrderVerification() {
+        verifyOrder { mock wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultInOrderVerification() {
+        coVerifyOrder { mock.suspendOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInOrderVerificationShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.stringOp(1) } returns "stubbed"
+
+        mock.stringOp(1)
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verifyOrder { mock.stringOp(1) wasNot Called }
+            }
+        assertTrue(error.message!!.contains("should not be called"), error.message)
+    }
+
+    @Test
+    fun wasNotCalledOnMockedObjectInOrderVerificationShouldThrowAssertionErrorIfMockHasBeenCalled() {
+        every { mock.stringOp(1) } returns "stubbed"
+
+        mock.stringOp(1)
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verifyOrder { mock wasNot Called }
+            }
+        assertTrue(error.message!!.contains("should not be called"), error.message)
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInOrderVerificationKeepsOrderOfOtherCalls() {
+        every { mock.stringOp(1) } returns "stubbed"
+        every { mock.stringOp(2) } returns "stubbed"
+
+        mock.stringOp(2)
+        mock.stringOp(1)
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verifyOrder {
+                    mock.stringOp(1)
+                    mock.stringOp(3) wasNot Called
+                    mock.stringOp(2)
+                }
+            }
+        assertTrue(error.message!!.contains("calls are not in verification order"), error.message)
     }
 
     @Test
