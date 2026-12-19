@@ -191,9 +191,19 @@ class VerifyingState(
      * recorded inside the verify block, so the check applies to that call pattern and not
      * to the receiver object. Verifying it with zero allowed calls fails when the mock
      * recorded a matching invocation (issue #1290).
+     *
+     * [recordingDone] has already waited for the whole timeout before coming here, so the
+     * check runs without one: keeping the original timeout would make its verifier wait a
+     * second time (issue #1709).
      */
     private fun checkCallWasNotCalled(call: RecordedCall) {
-        val wasNotParams = params.copy(ordering = Ordering.UNORDERED, min = 0, max = 0)
+        val wasNotParams =
+            params.copy(
+                ordering = Ordering.UNORDERED,
+                min = 0,
+                max = 0,
+                timeout = 0,
+            )
         val verifier = recorder.factories.verifier(wasNotParams)
 
         val outcome =
