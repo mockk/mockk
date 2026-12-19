@@ -1,5 +1,6 @@
 package io.mockk.impl
 
+import io.mockk.MethodDescription
 import io.mockk.StackElement
 import kotlin.reflect.KClass
 
@@ -46,6 +47,15 @@ expect object InternalPlatform {
     ): T
 
     fun getMockKeys(mocks: List<Any>): List<Any>
+
+    /**
+     * The class [mockedType] gives to the type parameter [method] returns, or `null` when the method
+     * returns no type parameter or the platform cannot tell.
+     */
+    internal fun boundReturnType(
+        mockedType: KClass<*>,
+        method: MethodDescription,
+    ): KClass<*>?
 }
 
 interface Ref {

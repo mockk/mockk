@@ -15,6 +15,7 @@ import io.mockk.proxy.MockKOriginalCallWithArgs
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.lang.reflect.TypeVariable
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
@@ -24,9 +25,12 @@ import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
+import kotlin.reflect.KTypeParameter
+import kotlin.reflect.full.allSupertypes
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.javaField
 import kotlin.reflect.jvm.javaMethod
+import kotlin.reflect.jvm.jvmErasure
 import kotlin.reflect.jvm.kotlinFunction
 
 object JvmMockFactoryHelper {
@@ -275,6 +279,53 @@ object JvmMockFactoryHelper {
             // proceeds.
             false
         }
+
+    /**
+     * The class [mockedType] gives to the type parameter [method] returns: `Book` for `save()` of
+     * `BaseRepository<T>` in `BookRepository : BaseRepository<Book>`. `null` when the method
+     * returns no type parameter, when it cannot be told apart from an overload, or when its
+     * signature or a supertype cannot be read.
+     *
+     * The erased return type of such a method is `Any`, and a relaxed mock that answers with it
+     * hands the caller a value it cannot cast (#321). A mock of the generic type itself,
+     * `mockk<BaseRepository<Book>>()`, binds nothing and keeps the erased type: MockK sees only
+     * the class there, not its type argument.
+     */
+    internal fun returnTypeBoundBy(
+        mockedType: KClass<*>,
+        method: MethodDescription,
+    ): KClass<*>? =
+        runCatching {
+            // The return type tells overloads apart that differ only in it, and `Int` from `Int?`
+            // parameters, which are the same `KClass`.
+            val javaMethod =
+                method.declaringClass.java.declaredMethods.singleOrNull {
+                    it.name == method.name &&
+                        !it.isSynthetic &&
+                        it.returnType.kotlin == method.returnType &&
+                        it.parameterTypes.map { type -> type.kotlin } == method.paramTypes
+                } ?: return null
+            // The JVM signature tells whether a type parameter is returned, without kotlin-reflect;
+            // a suspend function returns through its continuation, so it is always looked at.
+            if (javaMethod.genericReturnType !is TypeVariable<*> && !method.isSuspend) return null
+
+            val returnType =
+                javaMethod.kotlinFunction?.returnType
+                    ?: findBackingField(javaMethod.declaringClass.kotlin, javaMethod)?.returnType
+            (returnType?.classifier as? KTypeParameter)?.boundBy(mockedType)
+        }.getOrNull()
+
+    /**
+     * The argument a supertype of [mockedType] passes for this type parameter. A type parameter of
+     * a function stands for its upper bound, which a supertype may bind: `<S : T> save(entity: S): S`.
+     */
+    private fun KTypeParameter.boundBy(mockedType: KClass<*>): KClass<*>? {
+        for (supertype in mockedType.allSupertypes) {
+            val index = (supertype.classifier as? KClass<*>)?.typeParameters?.indexOf(this) ?: -1
+            if (index >= 0) return supertype.arguments[index].type?.jvmErasure
+        }
+        return (upperBounds.firstOrNull()?.classifier as? KTypeParameter)?.boundBy(mockedType)
+    }
 
     internal fun Method.toDescription(): MethodDescription {
         val cached = descriptionCache[this]

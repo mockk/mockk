@@ -1,11 +1,13 @@
 package io.mockk.impl
 
 import io.mockk.InternalPlatformDsl
+import io.mockk.MethodDescription
 import io.mockk.MockKException
 import io.mockk.StackElement
 import io.mockk.core.ValueClassSupport.boxedClass
 import io.mockk.core.ValueClassSupport.boxedValue
 import io.mockk.declaringKotlinFile
+import io.mockk.impl.instantiation.JvmMockFactoryHelper
 import io.mockk.impl.platform.CommonIdentityHashMapOf
 import io.mockk.impl.platform.CommonRef
 import io.mockk.impl.platform.JvmWeakConcurrentMap
@@ -275,4 +277,9 @@ actual object InternalPlatform {
                 else -> it
             }
         }
+
+    internal actual fun boundReturnType(
+        mockedType: KClass<*>,
+        method: MethodDescription,
+    ): KClass<*>? = JvmMockFactoryHelper.returnTypeBoundBy(mockedType, method)
 }

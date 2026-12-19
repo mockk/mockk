@@ -42,6 +42,7 @@ open class MockKStub(
     private val exclusions = InternalPlatform.synchronizedMutableList<InvocationMatcher>()
     private val verifiedCalls = InternalPlatform.synchronizedMutableList<Invocation>()
     private val unansweredCalls = InternalPlatform.synchronizedMutableList<Invocation>()
+    private val relaxedReturnTypes = InternalPlatform.synchronizedMutableMap<MethodDescription, KClass<*>>()
 
     lateinit var hashCodeStr: String
 
@@ -140,11 +141,13 @@ open class MockKStub(
         stdObjectFunctions(invocation.self, invocation.method, invocation.args) {
             if (shouldRelax(invocation)) {
                 if (invocation.method.returnsUnit) return Unit
+                val returnType = relaxedReturnType(invocation.method)
+                if (returnType == Unit::class) return Unit
                 return gatewayAccess.anyValueGenerator().anyValue(
-                    invocation.method.returnType,
+                    returnType,
                     invocation.method.returnTypeNullable,
                 ) {
-                    childMockK(invocation.allEqMatcher(), invocation.method.returnType)
+                    childMockK(invocation.allEqMatcher(), returnType)
                 }
             } else {
                 val signature = invocation.method.typedSignature()
@@ -169,6 +172,15 @@ open class MockKStub(
                         " among the configured answers: ($configuredAnswers)",
                 )
             }
+        }
+
+    /**
+     * The class a relaxed answer to [method] is made of: the one the mocked type gives to a type
+     * parameter the method returns, the declared return type otherwise.
+     */
+    private fun relaxedReturnType(method: MethodDescription): KClass<*> =
+        relaxedReturnTypes.getOrPut(method) {
+            InternalPlatform.boundReturnType(type, method) ?: method.returnType
         }
 
     private fun shouldRelax(invocation: Invocation) =

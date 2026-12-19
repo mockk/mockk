@@ -522,6 +522,11 @@ confirmVerified(car)
 Note: relaxed mocking is working badly with generic return types. A class cast exception is usually thrown in this case.
 Opt for stubbing manually in the case of a generic return type.
 
+A mock of a type that binds the type argument is not affected. With `interface BookRepository : BaseRepository<Book>`,
+a function declared as `fun save(entity: T): T` returns a `Book` from `mockk<BookRepository>(relaxed = true)`.
+A mock of the generic type itself, such as `mockk<BaseRepository<Book>>()` or a function type, still needs the workaround,
+because MockK only sees the class there and not its type argument.
+
 Workaround:
 
 ```kotlin
