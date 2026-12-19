@@ -91,8 +91,22 @@ class VerificationCallSorter {
         // For void methods the JVM discards the recorded return value, so the block
         // evaluates the expression to the `Unit` singleton instead of the recorded
         // [RecordedCall.retValue].
+        //
+        // A primitive result reaches the block as a primitive and is boxed again at the call
+        // site, so the receiver is another wrapper object whenever that boxing allocates:
+        // `Float.valueOf` and `Double.valueOf` always do, and a suspend block boxes through
+        // `kotlin.coroutines.jvm.internal.Boxing`, which allocates for every type but
+        // Boolean and Byte (#1707). Such a receiver is compared by value.
         return candidate.takeIf {
-            it.retValue === matcher.self || (it.matcher.method.returnsUnit && matcher.self === Unit)
+            it.retValue === matcher.self ||
+                (it.matcher.method.returnsUnit && matcher.self === Unit) ||
+                (it.retValue.isBoxedPrimitive() && it.retValue == matcher.self)
         }
     }
+
+    private fun Any?.isBoxedPrimitive(): Boolean =
+        when (this) {
+            is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double, is Char -> true
+            else -> false
+        }
 }
