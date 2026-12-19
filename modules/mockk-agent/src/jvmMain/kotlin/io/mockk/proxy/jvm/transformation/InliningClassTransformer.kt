@@ -48,9 +48,13 @@ internal class InliningClassTransformer(
     private val constructorHandlers: MockHandlerMap,
     private val byteBuddy: ByteBuddy,
 ) : ClassFileTransformer {
+    // The static advice looks up its Method through Class.getDeclaredMethod, which calls
+    // System.getSecurityManager(), and from JDK 17 until JDK 24 that calls System.allowSecurityManager().
+    // Instrumenting either one makes every intercepted call recurse until the stack overflows (#1277).
     private val restrictedMethods =
         setOf(
             "java.lang.System.getSecurityManager",
+            "java.lang.System.allowSecurityManager",
         )
 
     private lateinit var advice: JvmMockKProxyAdvice
