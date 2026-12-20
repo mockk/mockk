@@ -95,13 +95,25 @@ class ObjenesisInstantiator(
         log.trace("Creating new empty instance of $clazz")
 
         try {
-            return clazz.cast(getOrCreateInstantiator(clazz).newInstance())
+            return clazz.cast(getOrCreateInstantiator(allocatableClass(clazz)).newInstance())
         } catch (ex: Exception) {
             throw failedInstantiation(clazz, ex)
         } catch (ex: LinkageError) {
             throw failedInstantiation(clazz, ex)
         }
     }
+
+    /**
+     * An enum class whose constants have bodies is abstract, so objenesis cannot allocate it
+     * (`InstantiationError`, #403, #473). A Kotlin enum nested in another class even gets here
+     * without the subclass proxy: the compiler records it in the InnerClasses attribute as final
+     * and not abstract, and `Class.getModifiers()` reports those flags. An instance of a
+     * constant's body class is an instance of the enum class as well.
+     */
+    private fun allocatableClass(clazz: Class<*>): Class<*> =
+        clazz.enumConstants?.firstNotNullOfOrNull { constant ->
+            constant?.javaClass?.takeIf { it != clazz }
+        } ?: clazz
 
     private fun <T> getOrCreateInstantiator(clazz: Class<T>): ObjectInstantiator<*> =
         instantiators[clazz] ?: let {
