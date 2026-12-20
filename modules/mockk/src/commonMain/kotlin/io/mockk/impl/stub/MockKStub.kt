@@ -355,7 +355,7 @@ open class MockKStub(
         matcher: InvocationMatcher,
         childType: KClass<*>,
     ): Any =
-        InternalPlatform.synchronized(childs) {
+        stubbedMockFor(matcher) ?: InternalPlatform.synchronized(childs) {
             gatewayAccess.safeToString.exec {
                 childs.customComputeIfAbsent(matcher) {
                     gatewayAccess.mockFactory!!.mockk(
@@ -368,6 +368,20 @@ open class MockKStub(
                 }
             }
         }
+
+    // A chained call such as `every { mock.child.op() }` or `verify { mock.child.op() }` goes on
+    // through the mock that `mock.child` was already stubbed to return, so the chain neither
+    // replaces that mock (dropping its own stubs) nor verifies a fresh child that was never
+    // called (#1055).
+    private fun stubbedMockFor(matcher: InvocationMatcher): Any? {
+        val answer =
+            InternalPlatform.synchronized(answers) {
+                answers.lastOrNull { it.matcher == matcher }?.answer
+            }
+        val provided = (answer as? AnswerAnsweringOpportunity<*>)?.providedAnswer ?: answer
+        val value = (provided as? ConstantAnswer<*>)?.constantValue ?: return null
+        return value.takeIf { gatewayAccess.stubRepository[it] != null }
+    }
 
     internal fun getChildrenKeys() = childs.values
 
