@@ -38,7 +38,11 @@ class CommonVerificationAcknowledger(
         val allCalls = stub.allRecordedCalls().map { InternalPlatform.ref(it) }.toHashSet()
         val verifiedCalls = stub.verifiedCalls().map { InternalPlatform.ref(it) }.toHashSet()
 
-        if (allCalls == verifiedCalls) return
+        // Verification marks can outlive the recorded calls they refer to when only the
+        // recorded calls are cleared (`clearMocks(recordedCalls = true, verificationMarks = false)`).
+        // What has to be confirmed is that every recorded call was verified, so the
+        // acknowledgment fails only for calls that were recorded and never verified.
+        if (allCalls.all { it in verifiedCalls }) return
 
         val nonVerifiedReport =
             safeToString.exec {

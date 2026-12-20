@@ -705,4 +705,66 @@ class VerificationAcknowledgeTest {
         verify { mockB.op(2) }
         confirmVerified(mockB)
     }
+
+    @Test
+    fun `confirmVerified passes after recorded calls are cleared`() {
+        doCalls1()
+
+        verify {
+            mock.op(5)
+            mock.op(6)
+            mock.op(7)
+        }
+
+        clearMocks(
+            mock,
+            answers = false,
+            recordedCalls = true,
+            childMocks = false,
+            verificationMarks = false,
+            exclusionRules = false,
+        )
+
+        confirmVerified(mock)
+    }
+
+    @Test
+    fun `confirmVerified passes for a verified call recorded after a partial clear`() {
+        doCalls1()
+        verify { mock.op(5) }
+
+        clearMocks(
+            mock,
+            answers = false,
+            recordedCalls = true,
+            childMocks = false,
+            verificationMarks = false,
+            exclusionRules = false,
+        )
+
+        assertEquals(1, mock.op(5))
+        verify { mock.op(5) }
+        confirmVerified(mock)
+    }
+
+    @Test
+    fun `confirmVerified still fails for a call recorded but not verified after a partial clear`() {
+        doCalls1()
+        verify { mock.op(5) }
+
+        clearMocks(
+            mock,
+            answers = false,
+            recordedCalls = true,
+            childMocks = false,
+            verificationMarks = false,
+            exclusionRules = false,
+        )
+
+        assertEquals(2, mock.op(6))
+
+        assertFailsWith<AssertionError> {
+            confirmVerified(mock)
+        }
+    }
 }
