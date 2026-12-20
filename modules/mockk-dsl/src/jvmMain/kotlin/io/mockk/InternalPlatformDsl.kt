@@ -284,6 +284,18 @@ actual object InternalPlatformDsl {
             arg as T
         }
     }
+
+    internal actual fun boxNullPayload(cls: KClass<*>): Any? {
+        if (!cls.isValue) return null
+        val constructor = cls.primaryConstructor ?: return null
+        val type = constructor.parameters.singleOrNull()?.type ?: return null
+        val value =
+            when {
+                type.isMarkedNullable -> null
+                else -> boxNullPayload(type.classifier as? KClass<*> ?: return null) ?: return null
+            }
+        return constructor.apply { isAccessible = true }.call(value)
+    }
 }
 
 class JvmCoroutineCall<T>(

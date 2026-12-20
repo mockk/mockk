@@ -34,3 +34,19 @@ internal fun KClass<*>.valueClassAwareIsInstance(
 
     return chain.any { boxedType -> boxedType.isInstance(arg) }
 }
+
+/**
+ * The argument that a `null` passed for a parameter of type [parameterType] stands for, when a
+ * value of this class is expected.
+ *
+ * The compiler erases a non-nullable value-class parameter to its underlying type, so a value
+ * class wrapping `null`, such as `Name(null)` for `value class Name(val value: String?)`, reaches
+ * the mock as a plain `null`. A nullable value-class parameter keeps the value class type, so a
+ * `null` there stays `null`.
+ */
+internal fun KClass<*>.nullArgument(parameterType: KClass<*>?): Any? =
+    if (parameterType == null || parameterType == this || parameterType !in boxedClassChain()) {
+        null
+    } else {
+        InternalPlatformDsl.boxNullPayload(this)
+    }

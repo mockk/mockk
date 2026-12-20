@@ -5617,7 +5617,7 @@ data class InvocationMatcher(
 
         for (i in invocation.args.indices) {
             val matcher = args[i]
-            val arg = invocation.args[i]
+            val arg = matcher.argumentOf(invocation, i)
 
             if (arg != null && matcher is TypedMatcher &&
                 !matcher.checkTypeWithParameterType(arg, method.paramTypes.getOrNull(i))
@@ -5636,9 +5636,23 @@ data class InvocationMatcher(
     fun captureAnswer(invocation: Invocation) {
         for ((idx, argMatcher) in args.withIndex()) {
             if (argMatcher is CapturingMatcher) {
-                argMatcher.capture(invocation.args[idx])
+                argMatcher.capture(argMatcher.argumentOf(invocation, idx))
             }
         }
+    }
+
+    /**
+     * The argument at [index] of [invocation] as this matcher should see it: a typed matcher of
+     * a value class gets a value class wrapping `null` back instead of a plain `null`, which it
+     * would neither match nor capture.
+     */
+    private fun Matcher<*>.argumentOf(
+        invocation: Invocation,
+        index: Int,
+    ): Any? {
+        val arg = invocation.args[index]
+        if (arg != null || this !is TypedMatcher) return arg
+        return argumentType.nullArgument(invocation.method.paramTypes.getOrNull(index))
     }
 
     override fun equals(other: Any?): Boolean {
