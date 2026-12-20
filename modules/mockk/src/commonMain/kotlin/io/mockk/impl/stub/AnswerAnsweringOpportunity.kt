@@ -17,6 +17,8 @@ class AnswerAnsweringOpportunity<T>(
     private var storedAnswer: Answer<T>? = null
     private val firstAnswerHandlers = mutableListOf<(Answer<T>) -> Unit>()
 
+    internal val providedAnswer: Answer<T>? get() = storedAnswer
+
     private fun getAnswer() = storedAnswer ?: throw MockKException("no answer provided for ${matcherStr()}")
 
     override fun answer(call: Call) = getAnswer().answer(call)
