@@ -63,6 +63,13 @@ expect object InternalPlatformDsl {
         cls: KClass<*>,
         arg: Any,
     ): T
+
+    /**
+     * Returns the instance of the value class [cls] whose innermost underlying value is `null`,
+     * such as `Name(null)` for `value class Name(val value: String?)`, or `null` when [cls] is
+     * not a value class that can wrap `null`.
+     */
+    internal fun boxNullPayload(cls: KClass<*>): Any?
 }
 
 interface CoroutineCall<T> {
