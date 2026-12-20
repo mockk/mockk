@@ -6,6 +6,7 @@ import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyAll
+import io.mockk.coVerifyAny
 import io.mockk.coVerifyOrder
 import io.mockk.coVerifySequence
 import io.mockk.confirmVerified
@@ -13,6 +14,8 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyAll
+import io.mockk.verifyAny
 import io.mockk.verifyOrder
 import io.mockk.verifySequence
 import kotlinx.coroutines.flow.flowOf
@@ -301,6 +304,66 @@ class WasNotCalledTest {
                 }
             }
         assertTrue(error.message!!.contains("calls are not in verification order"), error.message)
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInAnyVerification() {
+        verifyAny { mock.stringOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMockedObjectInAnyVerification() {
+        verifyAny { mock wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInAnyVerificationWithTwoChecks() {
+        verifyAny {
+            mock.stringOp(1) wasNot Called
+            mock.stringOp(2) wasNot Called
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultInAnyVerification() =
+        runBlocking {
+            coVerifyAny { mock.suspendOp(1) wasNot Called }
+        }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInAnyVerificationShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.stringOp(1) } returns "stubbed"
+
+        mock.stringOp(1)
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verifyAny { mock.stringOp(1) wasNot Called }
+            }
+        assertTrue(error.message!!.contains("should not be called"), error.message)
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInAllVerification() {
+        verifyAll { mock.stringOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInAnyVerificationKeepsInverseSemantics() {
+        verifyAny(inverse = true) { mock.stringOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultInInverseAnyVerificationShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.stringOp(1) } returns "stubbed"
+
+        mock.stringOp(1)
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verifyAny(inverse = true) { mock.stringOp(1) wasNot Called }
+            }
+        assertTrue(error.message!!.contains("should not be called"), error.message)
     }
 
     @Test
