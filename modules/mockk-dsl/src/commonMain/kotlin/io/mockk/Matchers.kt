@@ -609,6 +609,12 @@ data class VarargMatcher<T : Any>(
         }
     }
 
+    override fun substitute(map: Map<Any, Any>): Matcher<Any> =
+        copy(
+            prefix = prefix.map { it.substitute(map) },
+            postfix = postfix.map { it.substitute(map) },
+        )
+
     override fun toString() = "VarargMatcher(all=$all, prefix=$prefix, postfix=$postfix, centralPart=lambda)"
 }
 

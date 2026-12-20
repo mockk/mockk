@@ -1,7 +1,9 @@
 package io.mockk.it
 
 import io.mockk.CapturingSlot
+import io.mockk.EqMatcher
 import io.mockk.MockKException
+import io.mockk.VarargMatcher
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -10,10 +12,44 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @Suppress("UNUSED_PARAMETER")
 class VarargsTest {
     val mock = mockk<VarargsCls>()
+
+    @Test
+    fun matchesChainedCallInVarargPrefix() {
+        val parent = mockk<Parent>()
+        every { mock.intWrapperOp(1, parent.child(), *anyVararg(), c = 2) } returns 3
+
+        assertEquals(3, mock.intWrapperOp(1, parent.child(), IntWrapper(4), c = 2))
+    }
+
+    @Test
+    fun matchesChainedCallInVarargPostfix() {
+        val parent = mockk<Parent>()
+        every { mock.intWrapperOp(1, *anyVararg(), parent.child(), c = 2) } returns 3
+
+        assertEquals(3, mock.intWrapperOp(1, IntWrapper(4), parent.child(), c = 2))
+    }
+
+    @Test
+    fun substitutesVarargPrefixAndPostfix() {
+        val matcher =
+            VarargMatcher(
+                all = true,
+                matcher = { true },
+                prefix = listOf(EqMatcher("first")),
+                postfix = listOf(EqMatcher("last")),
+            )
+        val substituted = matcher.substitute(mapOf("first" to "start", "last" to "end"))
+
+        assertTrue(substituted.match(arrayOf("start", "middle", "end")))
+        assertFalse(substituted.match(arrayOf("first", "middle", "last")))
+        assertEquals(matcher, matcher.substitute(emptyMap()))
+    }
 
     @Test
     fun matchesWholeVararg() {
@@ -955,6 +991,10 @@ class VarargsTest {
 
         assertEquals(IntWrapper(2), slot1.captured)
         assertEquals(IntWrapper(3), slot2.captured)
+    }
+
+    interface Parent {
+        fun child(): IntWrapper
     }
 
     data class IntWrapper(
