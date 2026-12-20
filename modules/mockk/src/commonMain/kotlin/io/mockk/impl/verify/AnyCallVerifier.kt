@@ -37,6 +37,17 @@ open class AnyCallVerifier(
         val min = params.min
         val max = params.max
 
+        // A block holding only `wasNot Called` checks leaves no regular patterns after the
+        // markers are sorted out (issue #1290). "At least one of zero declared patterns"
+        // cannot be demanded, and the block's only assertions are the wasNot checks, which
+        // run afterwards as before — the same reasoning an empty sequence gets in
+        // LCSMatchingAlgo for `verifyOrder`. With `inverse` the block still answers the
+        // question "did none of the patterns match": an empty pattern set vacuously matches
+        // none, so the inverse outcome stays a failure and reaches the wasNot checks too.
+        if (verificationSequence.isEmpty() && !params.inverse) {
+            return VerificationResult.OK(listOf())
+        }
+
         val leadingCalls =
             verificationSequence
                 .flatMap { call ->
