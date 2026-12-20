@@ -19,6 +19,23 @@ class EnumTests {
         }
 
         var typeString = "test"
+
+        // Constants with bodies make the enum class itself abstract
+        enum class EnumWithBodies {
+            ONE {
+                override fun label() = "one"
+            },
+            TWO {
+                override fun label() = "two"
+            },
+            ;
+
+            abstract fun label(): String
+        }
+
+        var typeWithBodies = EnumWithBodies.ONE
+
+        fun describe(type: EnumWithBodies) = type.label()
     }
 
     @MockK
@@ -44,5 +61,17 @@ class EnumTests {
     fun testMockingStringMemberInLateinitClass() {
         every { testObj.typeString } returns "teststring"
         assertEquals("teststring", testObj.typeString, "Enum returned does not match mocked response")
+    }
+
+    @Test
+    fun testMockingMemberOfEnumWithConstantBodies() {
+        every { testObj.typeWithBodies } returns ClsWithEnum.EnumWithBodies.TWO
+        assertEquals(ClsWithEnum.EnumWithBodies.TWO, testObj.typeWithBodies)
+    }
+
+    @Test
+    fun testMatchingAnyEnumWithConstantBodies() {
+        every { testObj.describe(any()) } returns "stubbed"
+        assertEquals("stubbed", testObj.describe(ClsWithEnum.EnumWithBodies.TWO))
     }
 }
