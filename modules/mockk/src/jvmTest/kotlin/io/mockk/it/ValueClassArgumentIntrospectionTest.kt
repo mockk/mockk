@@ -116,6 +116,43 @@ class ValueClassArgumentIntrospectionTest {
         assertEquals(Amount(4), mock.recordNullable(Amount(4)))
     }
 
+    @Test
+    fun valueClassWrappingNullFirstArgIsBoxed() {
+        val mock = mockk<Greeting>()
+
+        every { mock.greet(any()) } answers { firstArg<Nickname>() }
+
+        assertEquals(Nickname(null), mock.greet(Nickname(null)))
+    }
+
+    @Test
+    fun valueClassWrappingNullArgByIndexIsBoxed() {
+        val mock = mockk<Greeting>()
+
+        every { mock.greetBoth(any(), any()) } answers { arg<Nickname>(1) }
+
+        assertEquals(Nickname(null), mock.greetBoth(Nickname("Ann"), Nickname(null)))
+    }
+
+    @Test
+    fun valueClassWrappingNullLastArgIsBoxed() {
+        val mock = mockk<Greeting>()
+
+        every { mock.greetBoth(any(), any()) } answers { lastArg<Nickname>() }
+
+        assertEquals(Nickname(null), mock.greetBoth(Nickname("Ann"), Nickname(null)))
+    }
+
+    @Test
+    fun nullableValueClassWrappingNullArgumentNullIsPassedThrough() {
+        val mock = mockk<Greeting>()
+
+        every { mock.greetNullable(any()) } answers { firstArg<Nickname?>() }
+
+        assertEquals(null, mock.greetNullable(null))
+        assertEquals(Nickname(null), mock.greetNullable(Nickname(null)))
+    }
+
     interface Payment {
         fun charge(amount: Amount): Amount
 
@@ -146,6 +183,22 @@ class ValueClassArgumentIntrospectionTest {
 
         fun recordNullable(amount: Amount?): Amount?
     }
+
+    interface Greeting {
+        fun greet(nickname: Nickname): Nickname
+
+        fun greetBoth(
+            first: Nickname,
+            second: Nickname,
+        ): Nickname
+
+        fun greetNullable(nickname: Nickname?): Nickname?
+    }
+
+    @JvmInline
+    value class Nickname(
+        val value: String?,
+    )
 
     @JvmInline
     value class Amount(
