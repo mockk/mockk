@@ -108,4 +108,32 @@ class ValueClassNullPayloadArgumentTest {
         assertEquals(1, greeter.greetOptional(Name(null)))
         assertEquals(Name(null), name.captured)
     }
+
+    @Test
+    fun eqMatchesTheValueClassWrappingNull() {
+        val greeter = mockk<Greeter>()
+        every { greeter.greet(eq(Name(null))) } returns 1
+        every { greeter.greet(eq(Name("Ann"))) } returns 2
+
+        assertEquals(1, greeter.greet(Name(null)))
+        assertEquals(2, greeter.greet(Name("Ann")))
+    }
+
+    @Test
+    fun neqDoesNotMatchTheValueClassWrappingNull() {
+        val greeter = mockk<Greeter>(relaxed = true)
+        every { greeter.greet(neq(Name(null))) } returns 1
+
+        assertEquals(0, greeter.greet(Name(null)))
+        assertEquals(1, greeter.greet(Name("Ann")))
+    }
+
+    @Test
+    fun eqOfTheValueClassWrappingNullDoesNotMatchNullForANullableParameter() {
+        val greeter = mockk<Greeter>(relaxed = true)
+        every { greeter.greetOptional(eq(Name(null))) } returns 1
+
+        assertEquals(0, greeter.greetOptional(null))
+        assertEquals(1, greeter.greetOptional(Name(null)))
+    }
 }

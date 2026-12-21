@@ -5642,17 +5642,23 @@ data class InvocationMatcher(
     }
 
     /**
-     * The argument at [index] of [invocation] as this matcher should see it: a typed matcher of
-     * a value class gets a value class wrapping `null` back instead of a plain `null`, which it
-     * would neither match nor capture.
+     * The argument at [index] of [invocation] as this matcher should see it: a typed or equality
+     * matcher of a value class gets a value class wrapping `null` back instead of a plain `null`,
+     * which it would neither match nor capture.
      */
     private fun Matcher<*>.argumentOf(
         invocation: Invocation,
         index: Int,
     ): Any? {
         val arg = invocation.args[index]
-        if (arg != null || this !is TypedMatcher) return arg
-        return argumentType.nullArgument(invocation.method.paramTypes.getOrNull(index))
+        if (arg != null) return arg
+        val type =
+            when (this) {
+                is TypedMatcher -> argumentType
+                is EqMatcher<*> -> valueClass
+                else -> return null
+            }
+        return type.nullArgument(invocation.method.paramTypes.getOrNull(index))
     }
 
     override fun equals(other: Any?): Boolean {
