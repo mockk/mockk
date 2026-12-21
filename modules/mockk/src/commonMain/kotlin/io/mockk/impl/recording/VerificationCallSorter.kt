@@ -1,5 +1,6 @@
 package io.mockk.impl.recording
 
+import io.mockk.EqMatcher
 import io.mockk.RecordedCall
 import io.mockk.impl.InternalPlatform
 
@@ -33,12 +34,41 @@ class VerificationCallSorter {
                     InternalPlatform.ref(it)
                 }.toMutableList()
 
-        tailrec fun removeChain(call: RecordedCall) {
+        // Recorded call results in call order, keyed by identity of the result value. The
+        // recorder fabricates the same "any value" for the same return type (e.g. 0 for
+        // every Int), so the results of unrelated calls of one type share one instance and
+        // only the closest preceding call can be the producer of a later call's plain
+        // argument value: the recorder hands the value to the block right after producing
+        // it, so the consumer's argument instance comes from the last call before it that
+        // returned that instance.
+        val resultsInCallOrder =
+            calls
+                .mapIndexed { index, call -> Triple(index, call.retValue, call) }
+                .filter { it.second != null }
+
+        fun removeChain(call: RecordedCall) {
             callSet.remove(InternalPlatform.ref(call))
 
             val selfChain = call.selfChain
             if (selfChain != null) {
                 removeChain(selfChain)
+            }
+            // The removed call's own argument calls are removed with it: they are
+            // sub-expressions of it, so when the call is negated by a `wasNot Called`
+            // marker, demanding them as regular patterns would contradict the assertion —
+            // `mock.stringOp(mock.intOp(1)) wasNot Called` asserts the whole expression
+            // never happened, and if it never happened its argument call never happened
+            // either. This is the same second-class treatment argument calls get among the
+            // leading calls of `verifyAny`.
+            val callIndex = calls.indexOfFirst { it === call }
+            if (callIndex < 0) {
+                return
+            }
+            for (arg in call.matcher.args) {
+                val value = (arg as? EqMatcher<*>)?.value ?: continue
+                resultsInCallOrder
+                    .lastOrNull { it.first < callIndex && it.second === value }
+                    ?.let { removeChain(it.third) }
             }
         }
 

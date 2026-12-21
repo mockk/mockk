@@ -252,6 +252,86 @@ class WasNotCalledTest {
     }
 
     @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResult() {
+        verify { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResultInAllVerification() {
+        verifyAll { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResultInSequenceVerification() {
+        verifySequence { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResultInOrderVerification() {
+        verifyOrder { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResultInAnyVerification() {
+        verifyAny { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithNestedArgumentCallResults() {
+        verify { mock.stringOp(mock.intOp(mock.intOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultConsumingStatementResult() {
+        verify {
+            val x = mock.intOp(1)
+            mock.stringOp(x) wasNot Called
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnChildMockCallResultWithArgumentCallResult() {
+        verify { mock.flowOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCallResultStillThrowsAssertionErrorIfMatchingCallHasBeenCalled() {
+        every { mock.stringOp(0) } returns "stubbed"
+
+        mock.stringOp(0)
+
+        assertFailsWith<AssertionError> {
+            verify { mock.stringOp(mock.intOp(1)) wasNot Called }
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnMethodCallResultWithArgumentCalledStandalonePasses() {
+        every { mock.intOp(1) } returns 2
+
+        mock.intOp(1)
+
+        verify { mock.stringOp(mock.intOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresArgumentCalls() {
+        assertFailsWith<AssertionError> {
+            verify { mock.stringOp(mock.intOp(1)) }
+        }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresLaterStandaloneCallsOfTheSameResultType() {
+        assertFailsWith<AssertionError> {
+            verify {
+                mock.stringOp(mock.intOp(1)) wasNot Called
+                mock.intOp(5)
+            }
+        }
+    }
+
+    @Test
     fun wasNotCalledOnMockedObjectInOrderVerification() {
         verifyOrder { mock wasNot Called }
     }
