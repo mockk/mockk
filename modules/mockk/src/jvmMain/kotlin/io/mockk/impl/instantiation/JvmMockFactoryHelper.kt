@@ -26,6 +26,7 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
+import kotlin.reflect.full.allSuperclasses
 import kotlin.reflect.full.allSupertypes
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.javaField
@@ -114,10 +115,14 @@ object JvmMockFactoryHelper {
                 return null
             }
 
-            return clazz.memberProperties.firstOrNull {
-                it.getter.javaMethod == method ||
-                    (it is KMutableProperty<*> && it.setter.javaMethod == method)
-            }
+            // A subclass proxy that overrides a suspend function cannot be listed by kotlin-reflect,
+            // so the supertypes, where the property is declared, are searched as well.
+            return (sequenceOf(clazz) + clazz.allSuperclasses)
+                .flatMap { cls -> runCatching { cls.memberProperties }.getOrDefault(emptyList()) }
+                .firstOrNull {
+                    it.getter.javaMethod == method ||
+                        (it is KMutableProperty<*> && it.setter.javaMethod == method)
+                }
         }.getOrNull()
 
     private fun findBackingField(

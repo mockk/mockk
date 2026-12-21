@@ -158,9 +158,19 @@ actual object InternalPlatformDsl {
         return (continuationType as? ParameterizedType)?.rawType == Continuation::class.java
     }
 
-    private fun KClass<*>.allAncestorFunctions(): Sequence<KFunction<*>> =
+    private fun KClass<*>.allAncestorFunctions(): Sequence<KFunction<*>> = membersInHierarchy { functions }
+
+    /**
+     * The members [members] lists for this class, then for each of its supertypes.
+     *
+     * kotlin-reflect cannot list the members of a Java class that overrides a Kotlin suspend
+     * function ("Incorrect resolution sequence for Java method"). A subclass proxy of a mocked
+     * interface or abstract class is such a class, as it carries no Kotlin `@Metadata`, so it
+     * contributes nothing here and the members it overrides are found on the mocked type.
+     */
+    private fun <T> KClass<*>.membersInHierarchy(members: KClass<*>.() -> Collection<T>): Sequence<T> =
         (sequenceOf(this) + this.allSuperclasses.asSequence())
-            .flatMap { it.functions }
+            .flatMap { cls -> runCatching { cls.members() }.getOrDefault(emptyList()) }
 
     private fun List<KType>.anyIsInstance(value: Any?): Boolean =
         any { bound ->
@@ -178,7 +188,7 @@ actual object InternalPlatformDsl {
     ): Any? {
         val property =
             self::class
-                .memberProperties
+                .membersInHierarchy { memberProperties }
                 .filterIsInstance<KProperty1<Any, Any?>>()
                 .firstOrNull {
                     it.name == name
@@ -195,7 +205,7 @@ actual object InternalPlatformDsl {
     ) {
         val property =
             self::class
-                .memberProperties
+                .membersInHierarchy { memberProperties }
                 .filterIsInstance<KMutableProperty1<Any, Any?>>()
                 .firstOrNull {
                     it.name == name
