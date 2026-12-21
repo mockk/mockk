@@ -149,4 +149,51 @@ class AnnotationsTest {
         assertEquals(callValue, source.target4.op(0))
         verify { source.target4.op(any()) }
     }
+
+    abstract class AnnotatedBaseCls {
+        @MockK
+        private lateinit var mock: MockCls
+
+        @RelaxedMockK
+        private lateinit var relaxedMock: MockCls
+
+        @SpyK
+        private var spy = MockCls()
+
+        fun mock() = mock
+
+        fun relaxedMock() = relaxedMock
+
+        fun spy() = spy
+    }
+
+    class AnnotatedChildCls : AnnotatedBaseCls()
+
+    class InjectIntoChildCls : AnnotatedBaseCls() {
+        @InjectMockKs
+        lateinit var target: InjectionTarget1
+    }
+
+    @Test
+    fun privatePropertiesOfSuperclass() {
+        val obj = AnnotatedChildCls()
+
+        MockKAnnotations.init(obj)
+
+        every { obj.mock().op(5) } returns 4
+
+        assertEquals(4, obj.mock().op(5))
+        assertEquals(0, obj.relaxedMock().op(5))
+        assertEquals(6, obj.spy().op(5))
+        verify { obj.spy().op(5) }
+    }
+
+    @Test
+    fun injectPrivatePropertyOfSuperclass() {
+        val obj = InjectIntoChildCls()
+
+        MockKAnnotations.init(obj)
+
+        assertSame(obj.mock(), obj.target.obj)
+    }
 }

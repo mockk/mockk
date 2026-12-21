@@ -1,6 +1,7 @@
 package io.mockk.impl.annotations
 
 import io.mockk.MockKException
+import io.mockk.impl.annotations.InjectionHelpers.allMemberProperties
 import io.mockk.impl.annotations.InjectionHelpers.getAnyIfLateNull
 import io.mockk.impl.annotations.InjectionHelpers.getListElementType
 import io.mockk.impl.annotations.InjectionHelpers.isListType
@@ -12,11 +13,7 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
-import kotlin.reflect.KVisibility
-import kotlin.reflect.full.declaredMemberProperties
 import kotlin.reflect.full.isSubclassOf
-import kotlin.reflect.full.memberProperties
-import kotlin.reflect.full.superclasses
 import kotlin.reflect.full.valueParameters
 
 class MockInjector(
@@ -44,7 +41,7 @@ class MockInjector(
     }
 
     fun propertiesInjection(instance: Any) {
-        injectableProperties(instance::class).forEach { property ->
+        instance::class.allMemberProperties().forEach { property ->
             val isMutable = property is KMutableProperty1
 
             if (!injectImmutable && !isMutable) return@forEach
@@ -62,32 +59,6 @@ class MockInjector(
             } else {
                 (property as KMutableProperty1<*, *>).setAny(instance, newValue)
             }
-        }
-    }
-
-    /**
-     * Properties of the class and of every superclass that are candidates for injection.
-     *
-     * [KClass.memberProperties] hides private properties declared in superclasses, so
-     * those are added separately (issue #1214). A private property can not be overridden,
-     * so no property is picked up twice.
-     */
-    private fun injectableProperties(type: KClass<out Any>): List<KProperty1<*, *>> {
-        val properties = mutableListOf<KProperty1<*, *>>()
-        properties.addAll(type.memberProperties)
-        addPrivateSuperclassProperties(type, properties)
-        return properties
-    }
-
-    private fun addPrivateSuperclassProperties(
-        type: KClass<*>,
-        properties: MutableList<KProperty1<*, *>>,
-    ) {
-        type.superclasses.forEach { superclass ->
-            superclass
-                .declaredMemberProperties
-                .filterTo(properties) { it.visibility == KVisibility.PRIVATE }
-            addPrivateSuperclassProperties(superclass, properties)
         }
     }
 
@@ -128,7 +99,7 @@ class MockInjector(
         if (!lookupType.byName) return null
 
         return mockHolder::class
-            .memberProperties
+            .allMemberProperties()
             .firstOrNull { it.name == name && isMatchingType(it, type) }
             ?.getAnyIfLateNull(mockHolder)
     }
@@ -139,14 +110,14 @@ class MockInjector(
         if (!lookupType.byType) return null
 
         return mockHolder::class
-            .memberProperties
+            .allMemberProperties()
             .firstOrNull {
                 isMatchingType(it, type)
             }?.getAnyIfLateNull(mockHolder)
     }
 
     private fun isMatchingType(
-        it: KProperty1<out Any, Any?>,
+        it: KProperty1<*, *>,
         type: KClass<*>,
     ): Boolean {
         val propertyType = it.returnType.classifier
@@ -165,7 +136,7 @@ class MockInjector(
 
         val mocks =
             mockHolder::class
-                .memberProperties
+                .allMemberProperties()
                 .filter { isMatchingType(it, elementType) }
                 .mapNotNull { it.getAnyIfLateNull(mockHolder) }
 
