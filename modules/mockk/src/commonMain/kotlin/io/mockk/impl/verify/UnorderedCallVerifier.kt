@@ -256,7 +256,7 @@ open class UnorderedCallVerifier(
         for ((i, arg) in invocation.args.withIndex()) {
             val argMatcher = matcher.args[i]
             val (matches, typeMismatch) =
-                matchArgForReport(argMatcher, arg, invocation.method.paramTypes.getOrNull(i))
+                matchArgForReport(argMatcher, matcher.matchedArgument(invocation, i), invocation.method.paramTypes.getOrNull(i))
             val argStr = safeToString.exec { arg.toStr() }
             val result =
                 if (typeMismatch) {
