@@ -421,6 +421,7 @@ public final class io/mockk/InvocationMatcher {
 	public final fun getSelf ()Ljava/lang/Object;
 	public fun hashCode ()I
 	public final fun match (Lio/mockk/Invocation;)Z
+	public final fun matchedArgument (Lio/mockk/Invocation;I)Ljava/lang/Object;
 	public final fun substitute (Ljava/util/Map;)Lio/mockk/InvocationMatcher;
 	public fun toString ()Ljava/lang/String;
 }

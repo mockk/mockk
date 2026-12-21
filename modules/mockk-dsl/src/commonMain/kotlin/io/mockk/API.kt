@@ -5633,6 +5633,14 @@ data class InvocationMatcher(
         return true
     }
 
+    /**
+     * The argument at [index] of [invocation] as the matcher at [index] gets it in [match].
+     */
+    fun matchedArgument(
+        invocation: Invocation,
+        index: Int,
+    ): Any? = args[index].argumentOf(invocation, index)
+
     fun captureAnswer(invocation: Invocation) {
         for ((idx, argMatcher) in args.withIndex()) {
             if (argMatcher is CapturingMatcher) {

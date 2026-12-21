@@ -28,9 +28,19 @@ class CustomMatcherTypeMismatchTest {
         val value: Int,
     )
 
+    @JvmInline
+    value class Nickname(
+        val value: String?,
+    )
+
     interface Payment {
         fun charge(
             amount: Amount,
+            note: String,
+        ): Int
+
+        fun greet(
+            nickname: Nickname,
             note: String,
         ): Int
     }
@@ -98,5 +108,23 @@ class CustomMatcherTypeMismatchTest {
         assertContains(message, "argument: 42, matcher: matcher<Amount>(), result: +")
         assertContains(message, "argument: a, matcher: eq(b), result: -")
         assertFalse(message.contains("argument type mismatch"), "Message: $message")
+    }
+
+    @Test
+    fun typedMatcherOfAValueClassWrappingNullIsReportedAsMatching() {
+        val payment = mockk<Payment>(relaxed = true)
+
+        payment.greet(Nickname(null), "a")
+
+        val failure =
+            assertFailsWith<AssertionError> {
+                verify {
+                    payment.greet(match { it.value == null }, "b")
+                }
+            }
+        val message = failure.message!!
+
+        assertContains(message, "argument: null, matcher: matcher<Nickname>(), result: +")
+        assertContains(message, "argument: a, matcher: eq(b), result: -")
     }
 }
