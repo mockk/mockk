@@ -44,7 +44,7 @@ actual object ValueClassSupport {
     actual fun <T : Any> T.maybeUnboxValueForMethodReturn(method: Method): Any? {
         val resultType = this::class
         // Don't unbox if not a value class
-        if (!resultType.isValue_safe) return this
+        if (!resultType.isValue_safe) return boxForSuspendReturn(method)
 
         // Unbox Kotlin synthetic *unbox-impl methods
         if (method.name.endsWith("unbox-impl")) return this.boxedValue
@@ -106,6 +106,28 @@ actual object ValueClassSupport {
             else -> this
         }
     }
+
+    /**
+     * Boxes a primitive returned for a suspend [method] whose return type is a value class over a
+     * primitive, such as `UInt` or `Duration`.
+     *
+     * A suspend function returns such a value class boxed, and its callers cast the result to the
+     * value class. A relaxed answer is made of the underlying primitive (`0` for `UInt`), so it is
+     * boxed here, as the callers would otherwise fail with a [ClassCastException].
+     */
+    private fun Any.boxForSuspendReturn(method: Method): Any {
+        if (this::class.javaPrimitiveType == null) return this
+        if (method.parameterCount == 0 || !Continuation::class.java.isAssignableFrom(method.parameterTypes.last())) return this
+        val returnType =
+            suspendPrimitiveValueClassReturnCache.getOrPut(method) {
+                method.declaredReturnTypeOrNull()?.takeIf { it.isValue_safe && it.boxImplTakesPrimitive() } ?: Unit::class
+            }
+        if (returnType == Unit::class) return this
+        return boxAs(returnType) ?: this
+    }
+
+    private fun KClass<*>.boxImplTakesPrimitive(): Boolean =
+        java.declaredMethods.any { it.name == "box-impl" && it.parameterCount == 1 && it.parameterTypes[0].isPrimitive }
 
     // A null unbox-impl result can be the payload of a real instance, including
     // when the compiler flattens a nested value class into the same JVM field.
@@ -413,6 +435,12 @@ actual object ValueClassSupport {
      * Cached results of [overridesOtherReturnType] per suspend function returning a value class.
      */
     private val overridesOtherReturnTypeCache = ConcurrentHashMap<Method, Boolean>()
+
+    /**
+     * Cached results of [boxForSuspendReturn]: the value class over a primitive a suspend function
+     * returns, or `Unit::class` when it returns none.
+     */
+    private val suspendPrimitiveValueClassReturnCache = ConcurrentHashMap<Method, KClass<*>>()
 
     /**
      * Cached [Method]s to synthetic `unbox-impl` methods.

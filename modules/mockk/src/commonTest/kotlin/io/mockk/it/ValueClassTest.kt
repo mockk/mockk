@@ -1043,6 +1043,22 @@ class ValueClassTest {
     }
 
     @Test
+    fun `relaxed mock suspend function returning value class over primitive returns boxed value class`() {
+        val f = mockk<DummyService>(relaxed = true)
+        val result: DummyValue = runBlocking { f.returnValueClassSuspendNotInlined() }
+
+        assertEquals(0, result.value)
+    }
+
+    @Test
+    fun `relaxed mock suspend function returning nested value class over primitive returns boxed value class`() {
+        val f = mockk<DummyService>(relaxed = true)
+        val result: DummyValueWrapper = runBlocking { f.returnNestedValueClassSuspendNotInlined() }
+
+        assertEquals(0, result.value.value)
+    }
+
+    @Test
     fun `matchers work for validated value class arguments without an instance factory`() {
         val mock = mockk<AccountTransfer>()
         val source = AccountId("acct:source")
