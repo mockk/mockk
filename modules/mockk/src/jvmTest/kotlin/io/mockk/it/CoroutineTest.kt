@@ -3,6 +3,7 @@ package io.mockk.it
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifySequence
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
@@ -11,6 +12,7 @@ import io.mockk.runs
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -60,6 +62,44 @@ class CoroutineTest {
 
         runBlocking { assertEquals(17, spy.callRegularCallback()) }
         coVerify(exactly = 1) { spy invoke "dispatch" withArguments listOf(any<(Int) -> Int>()) }
+    }
+
+    interface SuspendingRepository {
+        var name: String
+
+        fun load(id: Int): String
+
+        suspend fun fetch(id: Int): String
+    }
+
+    abstract class SuspendingCache {
+        var hits: Int = 0
+
+        abstract suspend fun fetch(id: Int): String
+    }
+
+    @Test
+    fun dynamicCallsReachInterfaceMockWithSuspendFunction() {
+        val mock = mockk<SuspendingRepository>()
+        every { mock getProperty "name" } returns "repo"
+        every { mock setProperty "name" value any<String>() } just runs
+        every { mock invoke "load" withArguments listOf(1) } returns "one"
+
+        assertEquals("repo", mock.name)
+        mock.name = "renamed"
+        assertEquals("one", mock.load(1))
+
+        verify { mock setProperty "name" value "renamed" }
+    }
+
+    @Test
+    fun fieldValueReachesAbstractClassMockWithSuspendFunction() {
+        val spy = spyk<SuspendingCache>()
+        every { spy.hits } propertyType Int::class answers { fieldValue + 1 }
+
+        spy.hits = 4
+
+        assertEquals(5, spy.hits)
     }
 
     data class ClearMocksClass(
