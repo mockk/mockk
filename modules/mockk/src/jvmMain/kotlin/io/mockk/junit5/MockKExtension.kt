@@ -127,14 +127,16 @@ class MockKExtension :
     private fun getMockName(
         parameter: Parameter,
         annotation: Any,
-    ): String? =
-        when {
-            annotation is MockK -> annotation.name
-            annotation is RelaxedMockK -> annotation.name
-            annotation is SpyK -> annotation.name
-            parameter.isNamePresent -> parameter.name
-            else -> null
-        }
+    ): String? {
+        val annotationName =
+            when (annotation) {
+                is MockK -> annotation.name
+                is RelaxedMockK -> annotation.name
+                is SpyK -> annotation.name
+                else -> ""
+            }
+        return annotationName.ifBlank { if (parameter.isNamePresent) parameter.name else null }
+    }
 
     private fun moreInterfaces(parameter: ParameterContext) =
         parameter
