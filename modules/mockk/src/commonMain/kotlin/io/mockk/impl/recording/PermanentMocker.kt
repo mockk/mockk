@@ -6,6 +6,7 @@ import io.mockk.RecordedCall
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
 import io.mockk.impl.log.SafeToString
+import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.StubRepository
 
 class PermanentMocker(
@@ -17,10 +18,17 @@ class PermanentMocker(
     val permanentMocks = InternalPlatform.identityMap<Any, Any>()
     val callRef = InternalPlatform.weakMap<Any, RecordedCall>()
 
-    fun mock(calls: List<RecordedCall>): List<RecordedCall> {
+    fun mock(calls: List<RecordedCall>): List<RecordedCall> = mock(calls, verifying = false)
+
+    internal fun mockForVerification(calls: List<RecordedCall>): List<RecordedCall> = mock(calls, verifying = true)
+
+    private fun mock(
+        calls: List<RecordedCall>,
+        verifying: Boolean,
+    ): List<RecordedCall> {
         val result = mutableListOf<RecordedCall>()
         for (call in calls) {
-            val permanentCall = permamentize(call)
+            val permanentCall = permamentize(call, verifying)
             result.add(permanentCall)
         }
 
@@ -34,7 +42,10 @@ class PermanentMocker(
         return result
     }
 
-    private fun permamentize(call: RecordedCall): RecordedCall {
+    private fun permamentize(
+        call: RecordedCall,
+        verifying: Boolean,
+    ): RecordedCall {
         val newCall = makeCallPermanent(call)
 
         val retValue = call.retValue
@@ -43,10 +54,14 @@ class PermanentMocker(
 
             log.trace { "Child search key: ${equivalentCall.matcher}" }
 
-            val childMock =
-                stubRepo
-                    .stubFor(newCall.matcher.self)
-                    .childMockK(equivalentCall.matcher, equivalentCall.retType)
+            val stub = stubRepo.stubFor(newCall.matcher.self)
+            val matchingChild =
+                if (verifying && stub is MockKStub) {
+                    stub.findChildForVerification(newCall.matcher)
+                } else {
+                    null
+                }
+            val childMock = matchingChild ?: stub.childMockK(equivalentCall.matcher, equivalentCall.retType)
 
             val newNewCall = newCall.copy(retValue = childMock)
 

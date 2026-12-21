@@ -19,6 +19,8 @@ class VerifyingState(
     recorder: CommonCallRecorder,
     val params: VerificationParameters,
 ) : RecordingState(recorder) {
+    override val isVerifying: Boolean = true
+
     override fun wasNotCalled(list: List<Any>) = addWasNotCalled(list)
 
     override fun recordingDone(): CallRecordingState {

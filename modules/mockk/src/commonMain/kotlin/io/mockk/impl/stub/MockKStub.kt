@@ -1,6 +1,7 @@
 package io.mockk.impl.stub
 
 import io.mockk.Answer
+import io.mockk.AnyTypedMatcher
 import io.mockk.BackingFieldValueProvider
 import io.mockk.Call
 import io.mockk.ConstantAnswer
@@ -14,6 +15,7 @@ import io.mockk.MockKException
 import io.mockk.MockKGateway
 import io.mockk.NullCheckMatcher
 import io.mockk.StackElement
+import io.mockk.checkTypeWithParameterType
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.InternalPlatform.customComputeIfAbsent
 import io.mockk.impl.WeakRef
@@ -350,6 +352,40 @@ open class MockKStub(
         }
 
     override fun toStr() = "${type.simpleName}($name)"
+
+    internal fun findChildForVerification(matcher: InvocationMatcher): Any? {
+        if (!relaxed || matcher.args.none { it is AnyTypedMatcher }) return null
+
+        stubbedMockFor(matcher)?.let { return it }
+        val children =
+            InternalPlatform.synchronized(childs) {
+                childs[matcher]?.let { return it }
+                childs.toList()
+            }
+
+        // Relaxed calls cache children by concrete arguments. Never bind a wildcard to an arbitrary branch.
+        return children
+            .singleOrNull { (key, _) ->
+                key.self === matcher.self &&
+                    key.method == matcher.method &&
+                    key.args.size == matcher.args.size &&
+                    key.args.indices.all { i ->
+                        val actual = key.args[i]
+                        val expected = matcher.args[i]
+                        val value =
+                            when {
+                                actual is EqMatcher && !actual.inverse && !actual.ref -> actual.value
+                                actual is NullCheckMatcher && !actual.inverse -> null
+                                else -> return@all false
+                            }
+                        if (expected is AnyTypedMatcher) {
+                            expected.checkTypeWithParameterType(value, matcher.method.paramTypes.getOrNull(i))
+                        } else {
+                            expected == actual
+                        }
+                    }
+            }?.second
+    }
 
     override fun childMockK(
         matcher: InvocationMatcher,
