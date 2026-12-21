@@ -16,6 +16,9 @@ data class EqMatcher<in T : Any>(
 ) : Matcher<T> {
     val value = InternalPlatformDsl.unboxChar(valueArg).boxedValue
 
+    /** The class of the expected value, before a value class is unwrapped into [value]. */
+    internal val valueClass: KClass<*> get() = valueArg::class
+
     override fun match(arg: T?): Boolean {
         val result =
             if (ref) {
