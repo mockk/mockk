@@ -9,6 +9,7 @@ import io.mockk.verifySequence
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @Suppress("UNUSED_PARAMETER")
 class ChainedCallsMatchingTest {
@@ -33,6 +34,54 @@ class ChainedCallsMatchingTest {
         every { mock.chainOp(5, 6).chainOp(7, 8).otherOp(7, 8) } returns 3
         every { mock.chainOp(5, 6).chainOp(7, 8).otherOp(9, 6) } returns 4
         every { mock.chainOp(9, 10).chainOp(9, 10).otherOp(11, 12) } returns 5
+    }
+
+    @Test
+    fun verifyRelaxedChainWithAnyMiddleArgument() {
+        val relaxed = mockk<ChainedOpClass>(relaxed = true)
+        relaxed.chainOp(1, 2).chainOp(5, 6).otherOp(3, 4)
+
+        verify { relaxed.chainOp(1, 2).chainOp(any(), 6).otherOp(3, 4) }
+    }
+
+    @Test
+    fun verifyRelaxedChainWithExactMiddleArgument() {
+        val relaxed = mockk<ChainedOpClass>(relaxed = true)
+        relaxed.chainOp(1, 2).chainOp(5, 6).otherOp(3, 4)
+
+        verify { relaxed.chainOp(1, 2).chainOp(5, 6).otherOp(3, 4) }
+    }
+
+    @Test
+    fun rejectRelaxedChainWithWrongMiddleArgument() {
+        val relaxed = mockk<ChainedOpClass>(relaxed = true)
+        relaxed.chainOp(1, 2).chainOp(5, 6).otherOp(3, 4)
+
+        assertFailsWith<AssertionError> {
+            verify { relaxed.chainOp(1, 2).chainOp(7, 6).otherOp(3, 4) }
+        }
+    }
+
+    @Test
+    fun rejectRelaxedChainWithoutFinalCall() {
+        val relaxed = mockk<ChainedOpClass>(relaxed = true)
+        relaxed.chainOp(1, 2).chainOp(5, 6)
+
+        assertFailsWith<AssertionError> {
+            verify { relaxed.chainOp(1, 2).chainOp(any(), 6).otherOp(3, 4) }
+        }
+    }
+
+    @Test
+    fun stubWithAnyArgumentAfterRelaxedCall() {
+        val relaxed = mockk<ChainedOpClass>(relaxed = true)
+        val original = relaxed.chainOp(1, 2)
+
+        every { relaxed.chainOp(any(), 2).otherOp(3, 4) } returns 42
+
+        assertEquals(42, relaxed.chainOp(1, 2).otherOp(3, 4))
+        assertEquals(42, relaxed.chainOp(5, 2).otherOp(3, 4))
+        assertEquals(0, original.otherOp(3, 4))
     }
 
     fun doCalls() {

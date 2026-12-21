@@ -148,10 +148,12 @@ abstract class RecordingState(
         recorder.calls.addAll(callsWithoutCasts)
     }
 
+    internal open val isVerifying: Boolean = false
+
     fun mockPermanently() {
         val mocker = recorder.factories.permanentMocker()
 
-        val resultCalls = mocker.mock(recorder.calls)
+        val resultCalls = if (isVerifying) mocker.mockForVerification(recorder.calls) else mocker.mock(recorder.calls)
 
         recorder.calls.clear()
         recorder.calls.addAll(resultCalls)
