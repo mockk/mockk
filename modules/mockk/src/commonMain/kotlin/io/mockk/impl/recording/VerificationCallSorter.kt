@@ -1,6 +1,7 @@
 package io.mockk.impl.recording
 
 import io.mockk.RecordedCall
+import io.mockk.core.ValueClassSupport.boxedValue
 import io.mockk.impl.InternalPlatform
 
 class VerificationCallSorter {
@@ -97,10 +98,17 @@ class VerificationCallSorter {
         // `Float.valueOf` and `Double.valueOf` always do, and a suspend block boxes through
         // `kotlin.coroutines.jvm.internal.Boxing`, which allocates for every type but
         // Boolean and Byte (#1707). Such a receiver is compared by value.
+        //
+        // A non-suspend value-class result is unboxed by the proxy bridge, which returns the
+        // underlying value the recorder produced, and the compiler boxes that value again at
+        // the call site with the class's synthetic `box-impl`. The receiver is therefore
+        // always a fresh box that can never be identical to the recorded return value, so it
+        // is compared by its unboxed underlying value (#1727).
         return candidate.takeIf {
             it.retValue === matcher.self ||
                 (it.matcher.method.returnsUnit && matcher.self === Unit) ||
-                (it.retValue.isBoxedPrimitive() && it.retValue == matcher.self)
+                (it.retValue.isBoxedPrimitive() && it.retValue == matcher.self) ||
+                (matcher.self.isValueClassInstance() && it.retValue == matcher.self.boxedValue)
         }
     }
 
@@ -109,4 +117,15 @@ class VerificationCallSorter {
             is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double, is Char -> true
             else -> false
         }
+
+    /**
+     * True when [this] is an instance of a `value class`: unboxing it yields another object,
+     * while for a regular class [ValueClassSupport.boxedValue] returns the receiver itself.
+     */
+    private fun Any?.isValueClassInstance(): Boolean {
+        if (this == null) {
+            return false
+        }
+        return boxedValue !== this
+    }
 }

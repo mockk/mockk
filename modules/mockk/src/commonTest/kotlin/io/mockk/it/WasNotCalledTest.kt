@@ -199,6 +199,131 @@ class WasNotCalledTest {
     }
 
     @Test
+    fun wasNotCalledOnValueClassMethodCallResult() {
+        verify { mock.valueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnValueClassMethodCallResultShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.valueClassOp(1) } returns VcInt(5)
+
+        mock.valueClassOp(1)
+
+        assertFailsWith<AssertionError> {
+            verify { mock.valueClassOp(1) wasNot Called }
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnNullableValueClassMethodCallResult() {
+        verify { mock.nullableValueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnNullableValueClassMethodCallResultShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.nullableValueClassOp(1) } returns VcNullable(null)
+
+        mock.nullableValueClassOp(1)
+
+        assertFailsWith<AssertionError> {
+            verify { mock.nullableValueClassOp(1) wasNot Called }
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnStringValueClassMethodCallResult() {
+        verify { mock.stringValueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnStringValueClassMethodCallResultShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.stringValueClassOp(1) } returns VcNullable("stubbed")
+
+        mock.stringValueClassOp(1)
+
+        assertFailsWith<AssertionError> {
+            verify { mock.stringValueClassOp(1) wasNot Called }
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnValueClassMethodCallResultInOrderVerification() {
+        verifyOrder { mock.valueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnValueClassMethodCallResultInAnyVerification() {
+        verifyAny { mock.valueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnValueClassMethodCallResultInSequenceVerification() {
+        verifySequence { mock.valueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnNonSuspendValueClassMethodCallResultInCoroutineBlock() {
+        coVerify { mock.valueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnNonSuspendValueClassMethodCallResultInCoroutineBlockShouldThrowAssertionErrorIfMethodHasBeenCalled() {
+        every { mock.valueClassOp(1) } returns VcInt(5)
+
+        mock.valueClassOp(1)
+
+        assertFailsWith<AssertionError> {
+            coVerify { mock.valueClassOp(1) wasNot Called }
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendValueClassMethodCallResult() {
+        coVerify { mock.suspendValueClassOp(1) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendValueClassMethodCallResultShouldThrowAssertionErrorIfMethodHasBeenCalled() =
+        runBlocking {
+            coEvery { mock.suspendValueClassOp(1) } returns VcInt(5)
+
+            mock.suspendValueClassOp(1)
+
+            assertFailsWith<AssertionError> {
+                coVerify { mock.suspendValueClassOp(1) wasNot Called }
+            }
+        }
+
+    @Test
+    fun wasNotCalledOnValueClassMethodCallResultKeepsOtherVerifications() {
+        every { mock.stringValueClassOp(1) } returns VcNullable("stubbed")
+        every { mock.valueClassOp(1) } returns VcInt(2)
+
+        mock.stringValueClassOp(1)
+
+        verify {
+            mock.valueClassOp(1) wasNot Called
+        }
+
+        verify(exactly = 1) { mock.stringValueClassOp(any()) }
+        confirmVerified(mock)
+    }
+
+    @Test
+    fun wasNotCalledOnPlainValueClassValueStillThrows() {
+        every { mock.valueClassOp(1) } returns VcInt(2)
+
+        mock.valueClassOp(1)
+
+        assertFailsWith<MockKException>("was not can should throw MockKException on non mock object") {
+            verify {
+                mock.valueClassOp(1)
+                VcInt(7) wasNot Called
+            }
+        }
+    }
+
+    @Test
     fun wasNotCalledOnPlainPrimitiveValueStillThrows() {
         every { mock.intOp(1) } returns 2
 
@@ -483,7 +608,25 @@ class WasNotCalledTest {
         fun doubleOp(a: Int): Double = 1.5
 
         suspend fun suspendOp(a: Int): String = "value:$a"
+
+        suspend fun suspendValueClassOp(a: Int): VcInt = VcInt(a)
+
+        fun valueClassOp(a: Int): VcInt = VcInt(a)
+
+        fun nullableValueClassOp(a: Int): VcNullable = VcNullable(null)
+
+        fun stringValueClassOp(a: Int): VcNullable = VcNullable("value:$a")
     }
+
+    @JvmInline
+    value class VcInt(
+        val v: Int,
+    )
+
+    @JvmInline
+    value class VcNullable(
+        val s: String?,
+    )
 
     open class BaseCls {
         open fun superOp(x: Int): String = "super:$x"
