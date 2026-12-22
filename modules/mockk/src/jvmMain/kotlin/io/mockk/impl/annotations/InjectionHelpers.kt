@@ -7,6 +7,10 @@ import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty1
 import kotlin.reflect.KType
+import kotlin.reflect.KVisibility
+import kotlin.reflect.full.declaredMemberProperties
+import kotlin.reflect.full.memberProperties
+import kotlin.reflect.full.superclasses
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaField
 
@@ -59,6 +63,32 @@ internal object InjectionHelpers {
             // skip
         }
         javaField.set(obj, value)
+    }
+
+    /**
+     * Properties of the class and of every superclass.
+     *
+     * [KClass.memberProperties] hides private properties declared in superclasses, so
+     * those are added separately (issue #1214). A private property can not be overridden,
+     * so no property is picked up twice.
+     */
+    fun KClass<*>.allMemberProperties(): List<KProperty1<*, *>> {
+        val properties = mutableListOf<KProperty1<*, *>>()
+        properties.addAll(memberProperties)
+        addPrivateSuperclassProperties(this, properties)
+        return properties
+    }
+
+    private fun addPrivateSuperclassProperties(
+        type: KClass<*>,
+        properties: MutableList<KProperty1<*, *>>,
+    ) {
+        type.superclasses.forEach { superclass ->
+            superclass
+                .declaredMemberProperties
+                .filterTo(properties) { it.visibility == KVisibility.PRIVATE }
+            addPrivateSuperclassProperties(superclass, properties)
+        }
     }
 
     fun KProperty<*>.getReturnTypeKClass(): KClass<*>? = returnType.classifier as? KClass<*>

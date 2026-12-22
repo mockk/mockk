@@ -4,6 +4,7 @@ package io.mockk.impl.annotations
 
 import io.mockk.MockKException
 import io.mockk.MockKGateway
+import io.mockk.impl.annotations.InjectionHelpers.allMemberProperties
 import io.mockk.impl.annotations.InjectionHelpers.getAnyIfLateNull
 import io.mockk.impl.annotations.InjectionHelpers.getConstructorParameterTypes
 import io.mockk.impl.annotations.InjectionHelpers.getKClass
@@ -18,7 +19,6 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.isSubclassOf
-import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.isAccessible
 
 class JvmMockInitializer(
@@ -50,7 +50,7 @@ class JvmMockInitializer(
         useDependencyOrder: Boolean,
     ) {
         val cls = target::class
-        for (property in cls.memberProperties) {
+        for (property in cls.allMemberProperties()) {
             assignMockK(
                 property as KProperty1<Any, Any>,
                 target,
@@ -70,7 +70,8 @@ class JvmMockInitializer(
 
         // Collect @InjectMockKs properties and optionally sort by dependency order
         val injectMockKsProperties =
-            cls.memberProperties
+            cls
+                .allMemberProperties()
                 .map { it as KProperty1<Any, Any> }
                 .filter { it.findAnnotation<InjectMockKs>() != null }
 
@@ -95,7 +96,7 @@ class JvmMockInitializer(
             }
         }
 
-        for (property in cls.memberProperties) {
+        for (property in cls.allMemberProperties()) {
             property as KProperty1<Any, Any>
 
             property.annotated<OverrideMockKs>(target, requireMutable = false) { annotation ->
