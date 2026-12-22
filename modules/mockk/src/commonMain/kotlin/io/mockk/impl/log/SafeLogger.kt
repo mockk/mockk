@@ -4,7 +4,7 @@ import io.mockk.impl.recording.CommonCallRecorder
 
 class SafeLogger(
     val logger: Logger,
-    val callRecorderGetter: () -> CommonCallRecorder,
+    val callRecorderGetter: () -> CommonCallRecorder?,
 ) : Logger {
     override fun error(msg: () -> String) {
         safeLogging {
@@ -82,6 +82,6 @@ class SafeLogger(
     }
 
     private fun safeLogging(block: () -> Unit) {
-        callRecorderGetter().safeExec(block)
+        callRecorderGetter()?.safeLogging(block) ?: block()
     }
 }

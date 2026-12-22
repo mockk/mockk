@@ -15,6 +15,7 @@ import io.mockk.impl.log.Logger
 import io.mockk.impl.log.SafeToString
 import io.mockk.impl.recording.states.AnsweringState
 import io.mockk.impl.recording.states.CallRecordingState
+import io.mockk.impl.recording.states.LoggingState
 import io.mockk.impl.stub.StubRepository
 import kotlin.reflect.KClass
 
@@ -211,10 +212,17 @@ class CommonCallRecorder(
         state = initialState(this)
     }
 
-    fun <T> safeExec(block: () -> T): T {
+    fun <T> safeExec(block: () -> T): T = execInState(factories.safeLoggingState(this), block)
+
+    internal fun safeLogging(block: () -> Unit) = execInState(LoggingState(this), block)
+
+    private fun <T> execInState(
+        temporaryState: CallRecordingState,
+        block: () -> T,
+    ): T {
         val prevState = state
         try {
-            state = factories.safeLoggingState(this)
+            state = temporaryState
             return block()
         } finally {
             state = prevState
