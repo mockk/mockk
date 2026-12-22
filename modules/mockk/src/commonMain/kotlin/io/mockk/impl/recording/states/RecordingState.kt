@@ -5,6 +5,7 @@ import io.mockk.Matcher
 import io.mockk.MockKException
 import io.mockk.RecordedCall
 import io.mockk.impl.InternalPlatform
+import io.mockk.impl.eval.RecordedBlockEvaluator
 import io.mockk.impl.log.Logger
 import io.mockk.impl.recording.CallRound
 import io.mockk.impl.recording.CallRoundBuilder
@@ -74,6 +75,10 @@ abstract class RecordingState(
     }
 
     override fun call(invocation: Invocation): Any? {
+        if (isCalledByStaticInitializer(invocation)) {
+            return recorder.factories.answeringState(recorder).call(invocation)
+        }
+
         val retType = recorder.childHinter.nextChildType { invocation.method.returnType }
         var isTemporaryMock = false
         val temporaryMock: () -> Any = {
@@ -102,6 +107,24 @@ abstract class RecordingState(
         )
 
         return retValue
+    }
+
+    /**
+     * The first use of a class inside the recorded block runs its static initializer, and the
+     * initializer may call mocks (issue #560). These calls are not part of the block: they happen
+     * in one round only, and what they return stays in the static fields of the class. So they
+     * are answered like any call made outside of the block.
+     *
+     * An initializer may also record a block of its own. The calls of that block are recorded,
+     * because on the stack the block is closer to them than the initializer is.
+     */
+    private fun isCalledByStaticInitializer(invocation: Invocation): Boolean {
+        val closest =
+            invocation.callStack().firstOrNull {
+                it.methodName == STATIC_INITIALIZER || it.className == RecordedBlockEvaluatorName
+            }
+
+        return closest?.methodName == STATIC_INITIALIZER
     }
 
     private fun callIsNumberUnboxing(call: RecordedCall): Boolean {
@@ -271,6 +294,10 @@ abstract class RecordingState(
             ?: throw MockKException("Call builder is not initialized. Bad state")
 
     private companion object {
+        private const val STATIC_INITIALIZER = "<clinit>"
+
+        private val RecordedBlockEvaluatorName = RecordedBlockEvaluator::class.java.name
+
         private val CollectionTypes =
             listOf(
                 List::class,
