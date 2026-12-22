@@ -96,17 +96,16 @@ class PermanentMocker(
 
     private fun makeCallPermanent(call: RecordedCall): RecordedCall {
         val selfChain = callRef[call.matcher.self]
+        val newArgs = call.matcher.args.map { it.substitute(permanentMocks) }
         val argChains =
-            call.matcher.args
-                .map {
-                    when (it) {
-                        is EqMatcher -> callRef[it.value] ?: it
-                        else -> it
-                    }
+            call.matcher.args.mapIndexed { index, matcher ->
+                when (matcher) {
+                    is EqMatcher -> callRef[matcher.value] ?: newArgs[index]
+                    else -> newArgs[index]
                 }
+            }
 
         val newSelf = permanentMocks[call.matcher.self] ?: call.matcher.self
-        val newArgs = call.matcher.args.map { it.substitute(permanentMocks) }
         val newMatcher = call.matcher.copy(self = newSelf, args = newArgs)
         return call.copy(
             matcher = newMatcher,
