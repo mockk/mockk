@@ -26,6 +26,7 @@ import io.mockk.impl.instantiation.JvmStaticMockFactory
 import io.mockk.impl.log.JvmLogging
 import io.mockk.impl.log.JvmLogging.adaptor
 import io.mockk.impl.log.Logger
+import io.mockk.impl.log.SafeLogger
 import io.mockk.impl.log.SafeToString
 import io.mockk.impl.recording.CallRecorderFactories
 import io.mockk.impl.recording.CallRoundBuilder
@@ -208,8 +209,12 @@ class JvmMockKGateway : MockKGateway {
     companion object {
         private var log: Logger
 
+        // null while the default implementation is being created
+        private var defaultCallRecorder: ThreadLocal<CommonCallRecorder>? = null
+
         init {
-            Logger.loggerFactory = JvmLogging.slf4jOrJulLogging()
+            val loggerFactory = JvmLogging.slf4jOrJulLogging()
+            Logger.loggerFactory = { cls -> SafeLogger(loggerFactory(cls)) { defaultCallRecorder?.get() } }
 
             log = Logger<JvmMockKGateway>()
 
@@ -229,7 +234,7 @@ class JvmMockKGateway : MockKGateway {
                 field = value
             }
 
-        val defaultImplementation = JvmMockKGateway()
+        val defaultImplementation = JvmMockKGateway().also { defaultCallRecorder = it.callRecorderTL }
         val defaultImplementationBuilder = { defaultImplementation }
     }
 }
