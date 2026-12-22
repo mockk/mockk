@@ -68,9 +68,10 @@ class LCSMatchingAlgo(
             '=' -> {
                 val matcher = verificationSequence[matcherIdx].matcher
                 val invocation = allCalls[callIdx]
-                captureBlocks?.add { matcher.captureAnswer(invocation) }
-                verifiedCalls.add(invocation)
-                verifiedMatchers.add(verificationSequence[matcherIdx])
+                // The path is walked from the last call to the first, so prepend to keep the order of the calls
+                captureBlocks?.add(0) { matcher.captureAnswer(invocation) }
+                verifiedCalls.add(0, invocation)
+                verifiedMatchers.add(0, verificationSequence[matcherIdx])
                 backTrackCalls(callIdx - 1, matcherIdx - 1)
             }
             '^' -> {
