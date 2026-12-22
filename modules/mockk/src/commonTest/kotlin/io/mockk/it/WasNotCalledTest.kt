@@ -407,6 +407,56 @@ class WasNotCalledTest {
     }
 
     @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithIntArgumentCallResult() {
+        coVerify { mock.suspendOp(mock.intSuspendOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithDoubleArgumentCallResult() {
+        coVerify { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithFloatArgumentCallResult() {
+        coVerify { mock.stringSuspendOpF(mock.floatSuspendOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithDoubleArgumentCallResultInAllVerificationModes() {
+        coVerifyAll { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+        coVerifyAny { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+        coVerifyOrder { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+        coVerifySequence { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithNestedDoubleArgumentCallResults() {
+        coVerify { mock.stringSuspendOp(mock.doubleSuspendOp(mock.intSuspendOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithDoubleArgumentCallResultStillThrowsAssertionErrorIfMatchingCallHasBeenCalled() {
+        coEvery { mock.stringSuspendOp(0.0) } returns "stubbed"
+
+        runBlocking {
+            mock.stringSuspendOp(0.0)
+
+            val error =
+                assertFailsWith<AssertionError> {
+                    coVerify { mock.stringSuspendOp(mock.doubleSuspendOp(1)) wasNot Called }
+                }
+            assertTrue(error.message!!.contains("should not be called"), error.message)
+        }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresSuspendDoubleArgumentCalls() {
+        assertFailsWith<AssertionError> {
+            coVerify { mock.stringSuspendOp(mock.doubleSuspendOp(1)) }
+        }
+    }
+
+    @Test
     fun wasNotCalledOnMethodCallResultConsumingStatementResult() {
         verify {
             val x = mock.intOp(1)
@@ -452,6 +502,16 @@ class WasNotCalledTest {
             verify {
                 mock.stringOp(mock.intOp(1)) wasNot Called
                 mock.intOp(5)
+            }
+        }
+    }
+
+    @Test
+    fun plainLiteralArgumentOfTheSameTypeDoesNotRemovePrecedingRegularCall() {
+        assertFailsWith<AssertionError> {
+            verify {
+                mock.doubleOp(5)
+                mock.stringOpDouble(0.0) wasNot Called
             }
         }
     }
@@ -667,6 +727,8 @@ class WasNotCalledTest {
 
         fun stringOp(a: Int): String = "value:$a"
 
+        fun stringOpDouble(a: Double): String = "value:$a"
+
         fun unitOp(a: Int) {
             // no-op
         }
@@ -688,6 +750,16 @@ class WasNotCalledTest {
         fun doubleOp(a: Int): Double = 1.5
 
         suspend fun suspendOp(a: Int): String = "value:$a"
+
+        suspend fun intSuspendOp(a: Int): Int = a + 1
+
+        suspend fun doubleSuspendOp(a: Int): Double = 1.5
+
+        suspend fun floatSuspendOp(a: Int): Float = 1.5f
+
+        suspend fun stringSuspendOp(a: Double): String = "value:$a"
+
+        suspend fun stringSuspendOpF(a: Float): String = "value:$a"
 
         suspend fun suspendValueClassOp(a: Int): VcInt = VcInt(a)
 

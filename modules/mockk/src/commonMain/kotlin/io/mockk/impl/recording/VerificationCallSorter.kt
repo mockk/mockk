@@ -68,8 +68,30 @@ class VerificationCallSorter {
             for (arg in call.matcher.args) {
                 val value = (arg as? EqMatcher<*>)?.value ?: continue
                 resultsInCallOrder
-                    .lastOrNull { it.first < callIndex && it.second === value }
-                    ?.let { removeChain(it.third) }
+                    .lastOrNull {
+                        it.first < callIndex &&
+                            (
+                                it.second === value ||
+                                    // When the negated call is a suspend function, its primitive
+                                    // arguments reach it re-boxed: inside a suspend block the
+                                    // compiler hands values to suspend functions through
+                                    // `kotlin.coroutines.jvm.internal.Boxing`, which allocates a
+                                    // fresh wrapper for every type but Boolean and Byte (#1707).
+                                    // The re-boxed argument is therefore never identical to the
+                                    // recorded return value of the call that produced it, and for
+                                    // `Double` and `Float` no JVM cache hides the difference —
+                                    // `mock.stringOp(mock.doubleOp(1)) wasNot Called` could not
+                                    // resolve its argument call at all and kept demanding it as
+                                    // a regular pattern. Accept the producer by value for
+                                    // suspend calls: it is always the closest preceding call of
+                                    // the same type, so a later unrelated call stays excluded.
+                                    (
+                                        call.matcher.method.isSuspend &&
+                                            value.isBoxedPrimitive() &&
+                                            value == it.second
+                                    )
+                            )
+                    }?.let { removeChain(it.third) }
             }
         }
 
