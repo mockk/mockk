@@ -56,12 +56,37 @@ open class UnorderedCallVerifier(
             } else {
                 emptyMap()
             }
+        // The reads that only lead to another pattern of the block — the receiver a chained
+        // call goes through (`mock.child` in `verify { mock.child.doIt() }`) or the producer
+        // of a call-result argument (`mock.child` in `verify { mock.consume(mock.child) }`) —
+        // are not demanded with the block's bounds. The bounds are the user's assertion about
+        // the calls they wrote; a read is part of reaching them and can happen any number of
+        // times while the test prepares other calls on the same receiver (#1684 made this the
+        // counting rule of verifyAny for exactly the same reads). Their matches stay in the
+        // verified calls, so `confirmVerified` treats them the same way as before.
+        val leadingCalls =
+            verificationSequence
+                .flatMap { call ->
+                    listOfNotNull(call.selfChain) + call.argChains.orEmpty().filterIsInstance<RecordedCall>()
+                }.map { InternalPlatform.ref(it) }
+                .toSet()
+
         val verifiedCalls = mutableSetOf<Ref>()
         for ((i, call) in verificationSequence.withIndex()) {
             val callIdxMsg = safeToString.exec { "call ${i + 1} of ${verificationSequence.size}: ${call.matcher}" }
 
             val function = if (functionReceivers.isEmpty()) null else functionReceivers[InternalPlatform.ref(call)]
-            when (val result = matchCall(call, min, max, callIdxMsg, function)) {
+            when (
+                val result =
+                    matchCall(
+                        call,
+                        min,
+                        max,
+                        callIdxMsg,
+                        function,
+                        InternalPlatform.ref(call) in leadingCalls,
+                    )
+            ) {
                 is VerificationResult.OK ->
                     verifiedCalls.addAll(
                         result
@@ -80,6 +105,7 @@ open class UnorderedCallVerifier(
         max: Int,
         callIdxMsg: String,
         functionReceiver: Any?,
+        isLeadingCall: Boolean,
     ): VerificationResult {
         val matcher = recordedCall.matcher
         val stub = stubRepo.stubFor(matcher.self)
@@ -111,6 +137,9 @@ open class UnorderedCallVerifier(
 
         val result =
             if (min == 0 && max == 0) {
+                // Zero-count verifications keep their own checks: `wasNot Called` re-checks,
+                // `exactly = 0` and the function-property read rules run here unchanged, so a
+                // leading read still fails a zero-count verification by itself.
                 if (matchedCalls.isEmpty()) {
                     VerificationResult.OK(listOf())
                 } else {
@@ -126,6 +155,8 @@ open class UnorderedCallVerifier(
                             },
                     )
                 }
+            } else if (isLeadingCall) {
+                VerificationResult.OK(matchedCalls)
             } else {
                 when (allCallsForMockMethod.size) {
                     0 -> {
