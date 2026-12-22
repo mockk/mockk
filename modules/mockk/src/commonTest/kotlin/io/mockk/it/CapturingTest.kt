@@ -11,6 +11,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.coroutineScope
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -210,6 +211,36 @@ class CapturingTest {
         assertEquals(slotList.size, 2)
         assertEquals("data1", slotList[0])
         assertEquals("data2", slotList[1])
+    }
+
+    @Test
+    fun `verifyOrder captures into a list in the order of the calls`() {
+        mock.doSomething("1", "data1")
+        mock.doSomething("2", "data2")
+        mock.doSomething("2", "data2")
+
+        val ids = mutableListOf<String>()
+        verifyOrder {
+            mock.doSomething(capture(ids), any())
+            mock.doSomething(capture(ids), any())
+            mock.doSomething(capture(ids), any())
+        }
+
+        assertEquals(listOf("1", "2", "2"), ids)
+    }
+
+    @Test
+    fun `verifyOrder leaves the last captured argument in a slot`() {
+        mock.doSomething("1", "data1")
+        mock.doSomething("2", "data2")
+
+        val data = slot<String>()
+        verifyOrder {
+            mock.doSomething("1", capture(data))
+            mock.doSomething("2", capture(data))
+        }
+
+        assertEquals("data2", data.captured)
     }
 
     /**
