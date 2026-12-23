@@ -4,6 +4,7 @@ import io.mockk.MockKException
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.mockkConstructor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -71,6 +72,29 @@ class CoCallOriginalTest {
 
             assertEquals(600, mock.delaying(3))
             coVerify { mock.delaying(3) }
+        }
+
+    @Test
+    fun `coCallOriginal returns the real result on a constructed object`() =
+        runTest {
+            mockkConstructor(SuspendCls::class) {
+                coEvery { anyConstructed<SuspendCls>().delaying(any()) } coAnswers { coCallOriginal() + 10 }
+
+                assertEquals(14, SuspendCls().delaying(2))
+            }
+        }
+
+    @Test
+    fun `discarding the callOriginal result on a constructed object does not corrupt the caller`() =
+        runTest {
+            mockkConstructor(SuspendCls::class) {
+                coEvery { anyConstructed<SuspendCls>().delaying(any()) } coAnswers {
+                    callOriginal()
+                    42
+                }
+
+                assertEquals(42, SuspendCls().delaying(2))
+            }
         }
 
     /**
