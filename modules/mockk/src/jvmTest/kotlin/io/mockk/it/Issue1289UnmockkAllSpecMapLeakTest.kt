@@ -66,6 +66,25 @@ class Issue1289UnmockkAllSpecMapLeakTest {
     }
 
     @Test
+    fun `classes that stay woven after unmockkAll are reverted once they are idle`() {
+        // Other tests in the same JVM may hold mocks of these JDK classes: only what this scenario
+        // adds has to go.
+        val before = wovenOrRetired().toSet()
+
+        mockkObject(MockObj)
+        every { MockObj.getValues() } returns hashMapOf(1 to 1)
+        unmockkAll()
+
+        val scenario = issueClasses.filter { it !in before }
+        val deadline = System.nanoTime() + 20_000_000_000L
+        while (wovenOrRetired().any { it in scenario } && System.nanoTime() < deadline) {
+            Thread.sleep(50)
+        }
+
+        assertEquals(emptyList<Class<*>>(), wovenOrRetired().filter { it in scenario })
+    }
+
+    @Test
     fun `chained stubbing through a collection return type still records`() {
         mockkObject(MockObj)
         every { MockObj.getValues()[1] } returns 42
@@ -78,6 +97,18 @@ class Issue1289UnmockkAllSpecMapLeakTest {
      * gateway -> agent factory -> proxy maker -> inline instrumentation -> spec map.
      */
     private fun transformationSpecs(): Map<Class<*>, ClassTransformationSpec> {
+        @Suppress("UNCHECKED_CAST")
+        return (specMapField("classSpecs") as Map<Class<*>, ClassTransformationSpec>).toMap()
+    }
+
+    /** The classes that still carry mockk's advice, or are queued to be reverted. */
+    private fun wovenOrRetired(): List<Class<*>> {
+        val installed = specMapField("installed") as Map<*, *>
+        val retired = specMapField("retiredMembers") as Collection<*>
+        return (installed.keys + retired).filterIsInstance<Class<*>>().toList()
+    }
+
+    private fun specMapField(name: String): Any? {
         val gateway = MockKGateway.implementation()
 
         val agentFactoryField = gateway.javaClass.getDeclaredField("agentFactory")
@@ -96,11 +127,8 @@ class Issue1289UnmockkAllSpecMapLeakTest {
         specMapField.isAccessible = true
         val specMap = specMapField.get(inliner) as ClassTransformationSpecMap
 
-        val classSpecsField = ClassTransformationSpecMap::class.java.getDeclaredField("classSpecs")
-        classSpecsField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val classSpecs = classSpecsField.get(specMap) as Map<Class<*>, ClassTransformationSpec>
-
-        return classSpecs.toMap()
+        val field = ClassTransformationSpecMap::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        return synchronized(specMap) { field.get(specMap) }
     }
 }
