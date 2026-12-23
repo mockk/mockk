@@ -323,6 +323,60 @@ class ChainedCallsMatchingTest {
 
         verify(exactly = 1) { parent.consumeList(emptyList()) }
     }
+
+    @Test
+    fun verifyMatchesChildMockInsidePairArgument() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.consumePair(parent.child to 1)
+
+        verify(exactly = 1) { parent.consumePair(parent.child to 1) }
+    }
+
+    @Test
+    fun verifyMatchesChildMockInsideTripleArgument() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.consumeTriple(Triple(parent.child, 1, "a"))
+
+        verify(exactly = 1) { parent.consumeTriple(Triple(parent.child, 1, "a")) }
+    }
+
+    @Test
+    fun verifyMatchesChildMockInsidePairArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumePair(parent.child to 1)
+        parent.child.op(2)
+
+        verify(exactly = 1) { parent.consumePair(parent.child to 1) }
+    }
+
+    @Test
+    fun stubMatchesChildMockInsidePairArgument() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        every { parent.consumePair(parent.child to 1) } returns 5
+
+        assertEquals(5, parent.consumePair(parent.child to 1))
+    }
+
+    @Test
+    fun verifyStillRejectsAnotherChildMockInsidePairArgument() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        val other = mockk<ParentOpClass>(relaxed = true)
+        parent.consumePair(parent.child to 1)
+
+        assertFailsWith<AssertionError> {
+            verify(exactly = 1) { parent.consumePair(other.child to 1) }
+        }
+    }
+
+    @Test
+    fun verifyPairArgumentOfPlainValuesStillMatches() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        val plain = ChildOpClass()
+        parent.consumePair(plain to 1)
+
+        verify(exactly = 1) { parent.consumePair(plain to 1) }
+    }
 }
 
 class ChildOpClass {
@@ -343,6 +397,10 @@ class ParentOpClass {
     fun consumeMap(children: Map<ChildOpClass, Int>) = 1
 
     fun consumeArray(children: Array<ChildOpClass>) = 1
+
+    fun consumePair(pair: Pair<ChildOpClass, Int>) = 1
+
+    fun consumeTriple(triple: Triple<ChildOpClass, Int, String>) = 1
 
     fun consumeInts(xs: List<Int>) = 1
 }
