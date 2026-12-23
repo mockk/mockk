@@ -5771,9 +5771,80 @@ inline fun <T : Deregisterable, R> T.use(block: (T) -> R): R {
     }
 }
 
+/**
+ * Substitutes temporary child mocks (the keys of [map]) with their permanent counterparts:
+ * the value itself when it is one of them, and otherwise — recursively — every temporary
+ * child mock held inside a collection, a map or an array value. A value that contains no
+ * temporary mock is returned unchanged, preserving its identity, so matchers and answers
+ * that hand out or compare the original instance keep working as before.
+ *
+ * The walk is depth-limited: a cyclic structure cannot recurse indefinitely, and
+ * substitution simply stops below [SUBSTITUTE_MAX_DEPTH] nesting levels.
+ */
 @Suppress("UNCHECKED_CAST")
 fun <T> T.internalSubstitute(map: Map<Any, Any>): T {
-    return (map[this as Any? ?: return null as T] ?: this) as T
+    val self = this as Any? ?: return null as T
+    val direct = map[self] ?: return substituteInside(self, map, SUBSTITUTE_MAX_DEPTH) as T
+    return direct as T
+}
+
+private const val SUBSTITUTE_MAX_DEPTH = 8
+
+private fun substituteElement(
+    value: Any?,
+    map: Map<Any, Any>,
+    depth: Int,
+): Any? {
+    if (value == null) return null
+    val direct = map[value] ?: return substituteInside(value, map, depth)
+    return direct
+}
+
+private fun substituteInside(
+    value: Any,
+    map: Map<Any, Any>,
+    depth: Int,
+): Any {
+    if (depth == 0) return value
+    val nextDepth = depth - 1
+    return when (value) {
+        is List<*> -> substituted(value, { substituteElement(it, map, nextDepth) }, { it })
+        is Set<*> -> substituted(value, { substituteElement(it, map, nextDepth) }, { LinkedHashSet(it) })
+        is Map<*, *> -> substitutedMap(value, map, nextDepth)
+        is Collection<*> -> substituted(value, { substituteElement(it, map, nextDepth) }, { ArrayList(it) })
+        else -> InternalPlatformDsl.substituteArrayElements(value) { substituteElement(it, map, nextDepth) }
+    }
+}
+
+private fun substituted(
+    elements: Collection<Any?>,
+    substituteElement: (Any?) -> Any?,
+    rebuild: (List<Any?>) -> Any,
+): Any {
+    var changed = false
+    val result =
+        elements.map { element ->
+            val newElement = substituteElement(element)
+            if (newElement !== element) changed = true
+            newElement
+        }
+    return if (changed) rebuild(result) else elements
+}
+
+private fun substitutedMap(
+    entries: Map<*, *>,
+    map: Map<Any, Any>,
+    depth: Int,
+): Any {
+    var changed = false
+    val result = linkedMapOf<Any?, Any?>()
+    for ((key, element) in entries) {
+        val newKey = substituteElement(key, map, depth)
+        val newElement = substituteElement(element, map, depth)
+        if (newKey !== key || newElement !== element) changed = true
+        result[newKey] = newElement
+    }
+    return if (changed) result else entries
 }
 
 fun <T : Any> List<T>.internalSubstitute(map: Map<Any, Any>) = this.map { it.internalSubstitute(map) }

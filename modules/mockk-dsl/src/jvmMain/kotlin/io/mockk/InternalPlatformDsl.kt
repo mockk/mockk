@@ -316,6 +316,29 @@ actual object InternalPlatformDsl {
             }
         return constructor.apply { isAccessible = true }.call(value)
     }
+
+    internal actual fun substituteArrayElements(
+        value: Any,
+        substituteElement: (Any?) -> Any?,
+    ): Any {
+        if (value !is Array<*>) return value
+        var changed = false
+        val elements =
+            value.map { element ->
+                val substituted = substituteElement(element)
+                if (substituted !== element) changed = true
+                substituted
+            }
+        if (!changed) return value
+        val result =
+            java.lang.reflect.Array
+                .newInstance(value.javaClass.componentType, elements.size)
+        for ((index, element) in elements.withIndex()) {
+            java.lang.reflect.Array
+                .set(result, index, element)
+        }
+        return result
+    }
 }
 
 class JvmCoroutineCall<T>(

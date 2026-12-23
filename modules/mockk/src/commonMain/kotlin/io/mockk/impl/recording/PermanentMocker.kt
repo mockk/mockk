@@ -96,11 +96,18 @@ class PermanentMocker(
 
     private fun makeCallPermanent(call: RecordedCall): RecordedCall {
         val selfChain = callRef[call.matcher.self]
-        val newArgs = call.matcher.args.map { it.substitute(permanentMocks) }
+        val probes = call.matcher.args.map { SubstitutionProbe(permanentMocks) }
+        val newArgs =
+            call.matcher.args.mapIndexed { index, matcher ->
+                matcher.substitute(probes[index])
+            }
         val argChains =
             call.matcher.args.mapIndexed { index, matcher ->
                 when (matcher) {
-                    is EqMatcher -> callRef[matcher.value] ?: newArgs[index]
+                    is EqMatcher ->
+                        callRef[matcher.value]
+                            ?: probes[index].replacedSubstitutes.firstNotNullOfOrNull { callRef[it] }
+                            ?: newArgs[index]
                     else -> newArgs[index]
                 }
             }
@@ -171,5 +178,25 @@ class PermanentMocker(
         }
 
         return prefix + methodName + "(" + args.joinToString(", ") + ")"
+    }
+}
+
+/**
+ * A delegating view of [permanentMocks] that remembers which temporary mocks a substitution
+ * actually replaced. Every argument of a recorded call is substituted through its own probe,
+ * so a hit belongs to exactly one argument — even when the temporary mock sits deep inside a
+ * collection, a map or an array argument, where a direct lookup of the argument itself misses.
+ */
+private class SubstitutionProbe(
+    private val permanentMocks: Map<Any, Any>,
+) : Map<Any, Any> by permanentMocks {
+    val replacedSubstitutes = mutableListOf<Any>()
+
+    override fun get(key: Any): Any? {
+        val substitute = permanentMocks[key]
+        if (substitute != null) {
+            replacedSubstitutes.add(key)
+        }
+        return substitute
     }
 }

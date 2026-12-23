@@ -70,6 +70,16 @@ expect object InternalPlatformDsl {
      * not a value class that can wrap `null`.
      */
     internal fun boxNullPayload(cls: KClass<*>): Any?
+
+    /**
+     * Rebuilds an array [value] with every element passed through [substituteElement]; the
+     * original array instance comes back untouched when [value] is not an array or when no
+     * element was replaced.
+     */
+    internal fun substituteArrayElements(
+        value: Any,
+        substituteElement: (Any?) -> Any?,
+    ): Any
 }
 
 interface CoroutineCall<T> {
