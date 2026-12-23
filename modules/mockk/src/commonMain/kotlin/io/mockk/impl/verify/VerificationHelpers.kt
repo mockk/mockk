@@ -1,11 +1,17 @@
 package io.mockk.impl.verify
 
+import io.mockk.ArrayMatcher
+import io.mockk.EqMatcher
 import io.mockk.Invocation
+import io.mockk.Matcher
 import io.mockk.MockKSettings
 import io.mockk.RecordedCall
+import io.mockk.SameInstanceMatcher
 import io.mockk.StackElement
 import io.mockk.StackTracesAlignment
+import io.mockk.VarargMatcher
 import io.mockk.impl.InternalPlatform
+import io.mockk.impl.Ref
 import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.StubRepository
 
@@ -135,5 +141,64 @@ object VerificationHelpers {
             } ?: return ""
         return "\n\nnote: $divergingMatcher had no stubbed answer / threw during execution" +
             " — this is likely where the sequence diverged"
+    }
+}
+
+/**
+ * The ref set of the pattern calls that only lead to another pattern of the block: the
+ * receiver a chained call goes through (`mock.child` in `verify { mock.child.doIt() }`)
+ * or a producer of a call-result argument. These reads are not demanded with the block's
+ * bounds — the bounds are the user's assertion about the calls they wrote, while a read
+ * is part of reaching them and can happen any number of times while the test prepares
+ * other calls (#1684, #1739).
+ *
+ * The explicit links are [RecordedCall.selfChain] and the [RecordedCall] entries of
+ * [RecordedCall.argChains]. A vararg argument has neither: the recorder matches it with
+ * an [ArrayMatcher] (or a [VarargMatcher]) of per-element matchers, so a child mock
+ * passed as an element is only reachable by walking the matcher tree — hence the
+ * consumed-value walk below, which also covers those elements.
+ */
+internal fun List<RecordedCall>.leadingCallRefs(): Set<Ref> {
+    val consumedValues = mutableSetOf<Ref>()
+    for (call in this) {
+        for (arg in call.matcher.args) {
+            collectMatcherValues(arg, consumedValues)
+        }
+    }
+
+    val leading = mutableSetOf<Ref>()
+    for (call in this) {
+        val retValue = call.retValue
+        if (call.isRetValueMock && retValue != null && InternalPlatform.ref(retValue) in consumedValues) {
+            leading.add(InternalPlatform.ref(call))
+        }
+        call.selfChain?.let { leading.add(InternalPlatform.ref(it)) }
+        call.argChains
+            .orEmpty()
+            .filterIsInstance<RecordedCall>()
+            .forEach { leading.add(InternalPlatform.ref(it)) }
+    }
+    return leading
+}
+
+/**
+ * The values a matcher demands by equality or identity: its own value, or the values of
+ * the per-element matchers a composite matcher is built from. Only concrete values are
+ * collected — a call that produced a value another pattern demands is a leading call,
+ * everything else (literals, `any()`, capturing slots, custom predicates) stays out.
+ */
+private fun collectMatcherValues(
+    matcher: Matcher<*>,
+    into: MutableSet<Ref>,
+) {
+    when (matcher) {
+        is EqMatcher<*> -> matcher.value?.let { into.add(InternalPlatform.ref(it)) }
+        is SameInstanceMatcher<*> -> matcher.valueArg?.let { into.add(InternalPlatform.ref(it)) }
+        is ArrayMatcher<*> ->
+            @Suppress("UNCHECKED_CAST")
+            (matcher.matchers as List<Matcher<*>>).forEach { collectMatcherValues(it, into) }
+        is VarargMatcher<*> ->
+            @Suppress("UNCHECKED_CAST")
+            ((matcher.prefix + matcher.postfix) as List<Matcher<*>>).forEach { collectMatcherValues(it, into) }
     }
 }
