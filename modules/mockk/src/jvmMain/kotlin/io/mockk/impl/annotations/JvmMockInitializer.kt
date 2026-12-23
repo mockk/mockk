@@ -224,22 +224,15 @@ class JvmMockInitializer(
         property: KProperty1<out Any, Any?>,
         target: Any,
         mockInjector: MockInjector,
-    ): Any =
-        if (property is KMutableProperty1) {
-            val instance =
-                (property as KMutableProperty1<Any, Any?>).getAnyIfLateNull(target)
-                    ?: mockInjector.constructorInjection(property.returnType.classifier as KClass<*>)
+    ): Any {
+        val instance =
+            property.getAnyIfLateNull(target)
+                ?: mockInjector.constructorInjection(property.returnType.classifier as KClass<*>)
 
-            mockInjector.propertiesInjection(instance)
+        mockInjector.propertiesInjection(instance)
 
-            instance
-        } else {
-            val instance = mockInjector.constructorInjection(property.returnType.classifier as KClass<*>)
-
-            mockInjector.propertiesInjection(instance)
-
-            instance
-        }
+        return instance
+    }
 
     private fun convertSpyKAnnotatedToSpy(
         property: KProperty1<Any, Any>,
