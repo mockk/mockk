@@ -80,6 +80,11 @@ class ClassTransformationSpecMap(
         val result = linkedSetOf<Class<*>>()
         // Classes whose interception counts all returned to zero.
         val exhausted = mutableListOf<Class<*>>()
+        // Retired classes that are idle by now. They are retransformed back on their own, not
+        // together with the request: a class the JVM cannot retransform (one whose static
+        // initializer failed, for example) would fail the request of an unrelated mock.
+        val evicted = linkedSetOf<Class<*>>()
+        val evictedExhausted = mutableListOf<Class<*>>()
 
         specLock.withLock {
             for (cls in request.classes) {
@@ -118,7 +123,11 @@ class ClassTransformationSpecMap(
                 }
             }
 
-            evictRetired(result, exhausted)
+            evictRetired(evicted, evictedExhausted)
+        }
+
+        if (evicted.isNotEmpty()) {
+            revertEvicted(evicted, evictedExhausted, request.copy(untransform = true), retransformClasses)
         }
 
         if (request.untransform) {
@@ -205,17 +214,30 @@ class ClassTransformationSpecMap(
                 val revert = request
                 val retransform = action
                 if (revert != null && retransform != null && result.isNotEmpty()) {
-                    val woven = specLock.withLock { result.associateWith { installed[it] } }
-                    try {
-                        settle(revert.copy(classes = result), exhausted, retransform)
-                        specLock.withLock { result.forEach { failedReverts.remove(it) } }
-                    } catch (ex: Throwable) {
-                        retireAgain(woven)
-                    }
+                    revertEvicted(result, exhausted, revert, retransform)
                 }
             }
         } catch (ignored: Throwable) {
             // A failing sweep must not kill the sweeper thread.
+        }
+    }
+
+    /**
+     * Retransforms the [evicted] classes back. A failure does not propagate: the classes stay
+     * retired and are tried again later, see [retireAgain].
+     */
+    private fun revertEvicted(
+        evicted: Set<Class<*>>,
+        exhausted: List<Class<*>>,
+        request: TransformationRequest,
+        retransformClasses: (TransformationRequest) -> Unit,
+    ) {
+        val woven = specLock.withLock { evicted.associateWith { installed[it] } }
+        try {
+            settle(request.copy(classes = evicted), exhausted, retransformClasses)
+            specLock.withLock { evicted.forEach { failedReverts.remove(it) } }
+        } catch (ex: Throwable) {
+            retireAgain(woven)
         }
     }
 

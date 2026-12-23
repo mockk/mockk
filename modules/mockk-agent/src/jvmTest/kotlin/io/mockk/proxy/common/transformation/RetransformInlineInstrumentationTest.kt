@@ -210,6 +210,22 @@ class RetransformInlineInstrumentationTest {
     }
 
     @Test
+    fun `an idle class that cannot be retransformed back does not fail the request that evicts it`() {
+        val time = ManualTime()
+        val instrumentation = CountingInstrumentation(time.specMap())
+        instrumentation.execute(request(ArrayList::class.java))()
+        time.advance(IDLE)
+
+        // The JVM never retransforms a class whose static initializer failed.
+        instrumentation.failureFor = ArrayList::class.java
+        instrumentation.execute(request(HashMap::class.java))
+
+        assertEquals(listOf<Class<*>>(ArrayList::class.java), instrumentation.retransformed[1])
+        assertEquals(listOf<Class<*>>(HashMap::class.java), instrumentation.retransformed.last())
+        assertTrue(instrumentation.specMap.shouldTransform(HashMap::class.java))
+    }
+
+    @Test
     fun `a failing sweep that succeeds on retry reverts the class`() {
         val time = ManualTime()
         val instrumentation = CountingInstrumentation(time.specMap())
@@ -370,12 +386,16 @@ class RetransformInlineInstrumentationTest {
         val specsSeen = CopyOnWriteArrayList<Map<Class<*>, ClassTransformationSpec?>>()
         var failure: Throwable? = null
 
+        /** Like [failure], but only for a retransformation that includes this class. */
+        var failureFor: Class<*>? = null
+
         override fun retransform(classesToTransform: Collection<Class<*>>) {
             // A request that changes nothing still calls back with no classes: it registers the cancellation.
             if (classesToTransform.isEmpty()) return
             specsSeen.add(classesToTransform.associateWith { specMap[it] })
             retransformed.add(classesToTransform.toList())
             failure?.let { throw it }
+            if (failureFor in classesToTransform) throw InternalError("class redefinition failed: invalid class")
         }
     }
 
