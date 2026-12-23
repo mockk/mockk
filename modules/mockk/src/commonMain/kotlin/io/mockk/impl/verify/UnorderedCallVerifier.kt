@@ -64,12 +64,7 @@ open class UnorderedCallVerifier(
         // times while the test prepares other calls on the same receiver (#1684 made this the
         // counting rule of verifyAny for exactly the same reads). Their matches stay in the
         // verified calls, so `confirmVerified` treats them the same way as before.
-        val leadingCalls =
-            verificationSequence
-                .flatMap { call ->
-                    listOfNotNull(call.selfChain) + call.argChains.orEmpty().filterIsInstance<RecordedCall>()
-                }.map { InternalPlatform.ref(it) }
-                .toSet()
+        val leadingCalls = verificationSequence.leadingCallRefs()
 
         val verifiedCalls = mutableSetOf<Ref>()
         for ((i, call) in verificationSequence.withIndex()) {

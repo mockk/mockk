@@ -463,7 +463,7 @@ class InvokeMatcher<in T : Any>(
  * An argument that is not an array does not match.
  */
 data class ArrayMatcher<in T : Any>(
-    private val matchers: List<Matcher<Any>>,
+    val matchers: List<Matcher<Any>>,
 ) : Matcher<T>,
     CapturingMatcher {
     override fun capture(arg: Any?) {
@@ -528,8 +528,8 @@ class VarargArrayMatcher(
 data class VarargMatcher<T : Any>(
     private val all: Boolean,
     private val matcher: MockKMatcherScope.MockKVarargScope.(T?) -> Boolean,
-    private val prefix: List<Matcher<T>> = listOf(),
-    private val postfix: List<Matcher<T>> = listOf(),
+    val prefix: List<Matcher<T>> = listOf(),
+    val postfix: List<Matcher<T>> = listOf(),
 ) : Matcher<Any>,
     CapturingMatcher {
     @Suppress("UNCHECKED_CAST")

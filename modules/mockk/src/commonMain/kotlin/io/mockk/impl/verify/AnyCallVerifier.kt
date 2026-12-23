@@ -48,12 +48,7 @@ open class AnyCallVerifier(
             return VerificationResult.OK(listOf())
         }
 
-        val leadingCalls =
-            verificationSequence
-                .flatMap { call ->
-                    listOfNotNull(call.selfChain) + call.argChains.orEmpty().filterIsInstance<RecordedCall>()
-                }.map { InternalPlatform.ref(it) }
-                .toSet()
+        val leadingCalls = verificationSequence.leadingCallRefs()
 
         val matchedCalls = LinkedHashSet<Ref>()
         val countedCalls = LinkedHashSet<Ref>()

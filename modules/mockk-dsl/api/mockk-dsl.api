@@ -67,9 +67,11 @@ public final class io/mockk/AnyTypedMatcher : io/mockk/EquivalentMatcher, io/moc
 public final class io/mockk/ArrayMatcher : io/mockk/CapturingMatcher, io/mockk/Matcher {
 	public fun <init> (Ljava/util/List;)V
 	public fun capture (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/util/List;
 	public final fun copy (Ljava/util/List;)Lio/mockk/ArrayMatcher;
 	public static synthetic fun copy$default (Lio/mockk/ArrayMatcher;Ljava/util/List;ILjava/lang/Object;)Lio/mockk/ArrayMatcher;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMatchers ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun match (Ljava/lang/Object;)Z
 	public fun substitute (Ljava/util/Map;)Lio/mockk/ArrayMatcher;
@@ -1205,9 +1207,13 @@ public final class io/mockk/VarargMatcher : io/mockk/CapturingMatcher, io/mockk/
 	public fun <init> (ZLkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/List;)V
 	public synthetic fun <init> (ZLkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun capture (Ljava/lang/Object;)V
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
 	public final fun copy (ZLkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/List;)Lio/mockk/VarargMatcher;
 	public static synthetic fun copy$default (Lio/mockk/VarargMatcher;ZLkotlin/jvm/functions/Function2;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lio/mockk/VarargMatcher;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPostfix ()Ljava/util/List;
+	public final fun getPrefix ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun match (Ljava/lang/Object;)Z
 	public fun substitute (Ljava/util/Map;)Lio/mockk/Matcher;
