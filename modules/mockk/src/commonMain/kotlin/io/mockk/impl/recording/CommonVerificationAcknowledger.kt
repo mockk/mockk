@@ -35,21 +35,22 @@ class CommonVerificationAcknowledger(
     }
 
     private fun acknowledgeVerificationHelper(stub: Stub) {
-        val allCalls = stub.allRecordedCalls().map { InternalPlatform.ref(it) }.toHashSet()
+        val allCalls = stub.allRecordedCalls()
         val verifiedCalls = stub.verifiedCalls().map { InternalPlatform.ref(it) }.toHashSet()
 
         // Verification marks can outlive the recorded calls they refer to when only the
         // recorded calls are cleared (`clearMocks(recordedCalls = true, verificationMarks = false)`).
         // What has to be confirmed is that every recorded call was verified, so the
         // acknowledgment fails only for calls that were recorded and never verified.
-        if (allCalls.all { it in verifiedCalls }) return
+        val notVerified = allCalls.filter { InternalPlatform.ref(it) !in verifiedCalls }
+        if (notVerified.isEmpty()) return
 
         val nonVerifiedReport =
             safeToString.exec {
                 VerificationReportFormatter.reportNotVerified(
                     allCalls.size,
                     verifiedCalls.size,
-                    stub.allRecordedCalls() - stub.verifiedCalls().toSet(),
+                    notVerified,
                 )
             }
         throw AssertionError("Verification acknowledgment failed$nonVerifiedReport")

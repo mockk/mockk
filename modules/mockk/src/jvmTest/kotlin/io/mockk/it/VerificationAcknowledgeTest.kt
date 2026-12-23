@@ -767,4 +767,59 @@ class VerificationAcknowledgeTest {
             confirmVerified(mock)
         }
     }
+
+    @Test
+    fun `confirmVerified reports a repeated call that was not verified`() {
+        every { mock.op(5) } returns 1
+
+        mock.op(5)
+        verify { mock.op(5) }
+        mock.op(5)
+
+        val message = assertFailsWith<AssertionError> { confirmVerified(mock) }.message!!
+
+        assertEquals("1) $mock.op(5)", message.reportSection("Not verified calls:"))
+    }
+
+    @Test
+    fun `verifyOrder failure marks only the matched one of repeated calls`() {
+        val consumer = mockk<Consumer>(relaxed = true)
+
+        consumer.accept(5)
+        consumer.accept(5)
+
+        val message =
+            assertFailsWith<AssertionError> {
+                verifyOrder {
+                    consumer.accept(5)
+                    consumer.accept(6)
+                }
+            }.message!!
+
+        assertEquals(1, message.reportSection("Calls:").lines().count { ") +" in it })
+    }
+
+    @Test
+    fun `verifyOrder failure marks only the matched one of repeated matchers`() {
+        val consumer = mockk<Consumer>(relaxed = true)
+
+        consumer.accept(5)
+        consumer.accept(6)
+
+        val message =
+            assertFailsWith<AssertionError> {
+                verifyOrder {
+                    consumer.accept(5)
+                    consumer.accept(5)
+                }
+            }.message!!
+
+        assertEquals(1, message.reportSection("Matchers: ").lines().count { it.startsWith("+") })
+    }
+
+    interface Consumer {
+        fun accept(a: Int)
+    }
+
+    private fun String.reportSection(title: String) = substringAfter("$title\n").substringBefore("\n\n")
 }

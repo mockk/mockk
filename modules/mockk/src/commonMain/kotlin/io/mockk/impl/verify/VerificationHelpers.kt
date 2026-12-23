@@ -22,7 +22,8 @@ object VerificationHelpers {
     ): String =
         calls
             .mapIndexed { idx, call ->
-                val plusSign = (if (verifiedCalls.contains(call)) "+" else "")
+                // Equal calls are separate calls, so look for this very one
+                val plusSign = (if (verifiedCalls.any { it === call }) "+" else "")
 
                 "${idx + 1}) $plusSign$call"
             }.joinToString("\n")
@@ -109,8 +110,8 @@ object VerificationHelpers {
     private fun formatMatchers(
         matchers: List<RecordedCall>,
         verifiedMatchers: List<RecordedCall>,
-    ) = matchers.joinToString("\n") {
-        (if (verifiedMatchers.contains(it)) "+" else "") + it.matcher.toString()
+    ) = matchers.joinToString("\n") { matcher ->
+        (if (verifiedMatchers.any { it === matcher }) "+" else "") + matcher.matcher.toString()
     }
 
     /**
