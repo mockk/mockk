@@ -157,7 +157,10 @@ object VerificationHelpers {
  * [RecordedCall.argChains]. A vararg argument has neither: the recorder matches it with
  * an [ArrayMatcher] (or a [VarargMatcher]) of per-element matchers, so a child mock
  * passed as an element is only reachable by walking the matcher tree — hence the
- * consumed-value walk below, which also covers those elements.
+ * consumed-value walk below, which also covers those elements. One [RecordedCall.argChains]
+ * slot also only links the producer of the first temporary a container argument held, so
+ * the walk follows the elements of the demanded container values themselves — the second
+ * child of `mock.consume(listOf(mock.child, mock.child2))` is otherwise unreachable.
  */
 internal fun List<RecordedCall>.leadingCallRefs(): Set<Ref> {
     val consumedValues = mutableSetOf<Ref>()
@@ -184,17 +187,19 @@ internal fun List<RecordedCall>.leadingCallRefs(): Set<Ref> {
 
 /**
  * The values a matcher demands by equality or identity: its own value, or the values of
- * the per-element matchers a composite matcher is built from. Only concrete values are
- * collected — a call that produced a value another pattern demands is a leading call,
- * everything else (literals, `any()`, capturing slots, custom predicates) stays out.
+ * the per-element matchers a composite matcher is built from — and, when a demanded value
+ * is a container, the elements it holds (`mock.consume(listOf(mock.child, mock.child2))`
+ * demands both children). Only concrete values are collected — a call that produced a
+ * value another pattern demands is a leading call, everything else (literals, `any()`,
+ * capturing slots, custom predicates) stays out.
  */
 private fun collectMatcherValues(
     matcher: Matcher<*>,
     into: MutableSet<Ref>,
 ) {
     when (matcher) {
-        is EqMatcher<*> -> matcher.value?.let { into.add(InternalPlatform.ref(it)) }
-        is SameInstanceMatcher<*> -> matcher.valueArg?.let { into.add(InternalPlatform.ref(it)) }
+        is EqMatcher<*> -> collectValueAndItsContainerElements(matcher.value, into)
+        is SameInstanceMatcher<*> -> collectValueAndItsContainerElements(matcher.valueArg, into)
         is ArrayMatcher<*> ->
             @Suppress("UNCHECKED_CAST")
             (matcher.matchers as List<Matcher<*>>).forEach { collectMatcherValues(it, into) }
@@ -203,3 +208,40 @@ private fun collectMatcherValues(
             ((matcher.prefix + matcher.postfix) as List<Matcher<*>>).forEach { collectMatcherValues(it, into) }
     }
 }
+
+/**
+ * The demanded value itself, plus the elements of the containers it holds: the same
+ * container types the argument substitution walks (collections, maps, arrays,
+ * pairs/triples), up to [CONTAINER_VALUES_MAX_DEPTH] nesting levels, so a cyclic value
+ * cannot loop the walk forever — collection just stops below the limit.
+ */
+private fun collectValueAndItsContainerElements(
+    value: Any?,
+    into: MutableSet<Ref>,
+    depth: Int = CONTAINER_VALUES_MAX_DEPTH,
+) {
+    if (value == null) return
+    into.add(InternalPlatform.ref(value))
+    if (depth == 0) return
+    val nextDepth = depth - 1
+    when (value) {
+        is Map<*, *> ->
+            value.forEach { (k, v) ->
+                collectValueAndItsContainerElements(k, into, nextDepth)
+                collectValueAndItsContainerElements(v, into, nextDepth)
+            }
+        is Collection<*> -> value.forEach { collectValueAndItsContainerElements(it, into, nextDepth) }
+        is Array<*> -> value.forEach { collectValueAndItsContainerElements(it, into, nextDepth) }
+        is Pair<*, *> -> {
+            collectValueAndItsContainerElements(value.first, into, nextDepth)
+            collectValueAndItsContainerElements(value.second, into, nextDepth)
+        }
+        is Triple<*, *, *> -> {
+            collectValueAndItsContainerElements(value.first, into, nextDepth)
+            collectValueAndItsContainerElements(value.second, into, nextDepth)
+            collectValueAndItsContainerElements(value.third, into, nextDepth)
+        }
+    }
+}
+
+private const val CONTAINER_VALUES_MAX_DEPTH = 8
