@@ -3233,7 +3233,11 @@ class MockKAnswerScope<T, B>(
 
     inline fun <reified T> thirdArg(): T = boxedArgument(T::class, 2)
 
-    inline fun <reified T> lastArg(): T = boxedArgument(T::class, invocation.args.lastIndex)
+    /**
+     * The last argument the caller passed. The continuation that the compiler appends to the
+     * arguments of a suspend function is not one of them.
+     */
+    inline fun <reified T> lastArg(): T = boxedArgument(T::class, invocation.args.lastIndex - if (invocation.method.isSuspend) 1 else 0)
 
     inline fun <reified T> arg(n: Int): T = boxedArgument(T::class, n)
 
