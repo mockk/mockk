@@ -6,6 +6,7 @@ import io.mockk.proxy.MockKInstantiatior
 import io.mockk.proxy.jvm.transformation.CacheKey
 import net.bytebuddy.ByteBuddy
 import net.bytebuddy.TypeCache
+import net.bytebuddy.dynamic.DynamicType
 import org.objenesis.ObjenesisStd
 import org.objenesis.instantiator.ObjectInstantiator
 import java.lang.reflect.Modifier
@@ -81,7 +82,7 @@ class ObjenesisInstantiator(
                             .subclass(cls)
                             .annotateType(*cls.annotations.filterNot { it is Metadata }.toTypedArray())
                             .make()
-                            .load(classLoader)
+                            .loadNextTo(cls)
                             .loaded
                     },
                     classLoader ?: bootstrapMonitor,
@@ -89,6 +90,20 @@ class ObjenesisInstantiator(
             }
 
         return cls.cast(instanceViaObjenesis(proxyCls))
+    }
+
+    /**
+     * By default Byte Buddy defines the proxy in a class loader of its own, which puts it in
+     * another runtime package than [cls]. A type that is not public cannot be extended from
+     * there, so its proxy has to be defined in the class loader of the type itself (#865).
+     */
+    private fun <T> DynamicType.Unloaded<T>.loadNextTo(cls: Class<*>): DynamicType.Loaded<T> {
+        val classLoader = cls.classLoader
+        return if (classLoader == null || Modifier.isPublic(cls.modifiers)) {
+            load(classLoader)
+        } else {
+            load(classLoader, ClassLoadingStrategyChooser.chooseClassLoadingStrategy(cls))
+        }
     }
 
     private fun <T> instanceViaObjenesis(clazz: Class<T>): T {
