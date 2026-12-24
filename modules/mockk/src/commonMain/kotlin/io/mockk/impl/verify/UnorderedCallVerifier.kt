@@ -1,12 +1,10 @@
 package io.mockk.impl.verify
 
-import io.mockk.CapturingSlotMatcher
 import io.mockk.InternalPlatformDsl.toStr
 import io.mockk.Invocation
 import io.mockk.InvocationMatcher
 import io.mockk.Matcher
 import io.mockk.MethodDescription
-import io.mockk.MockKException
 import io.mockk.MockKGateway.CallVerifier
 import io.mockk.MockKGateway.VerificationParameters
 import io.mockk.MockKGateway.VerificationResult
@@ -121,14 +119,7 @@ open class UnorderedCallVerifier(
             }
         val matchedCalls = allCallsForMockMethod.filter(matcher::match)
 
-        if (matchedCalls.size > 1 && matcher.args.any { it is CapturingSlotMatcher<*> }) {
-            val msg =
-                "$matcher execution is being verified more than once and its arguments are being " +
-                    "captured with a slot.\n" +
-                    "This will store only the argument of the last invocation in the slot.\n" +
-                    "If you want to store all the arguments, use a mutableList to capture arguments."
-            throw MockKException(msg)
-        }
+        matcher.checkSlotCapture(matchedCalls.size)
 
         val result =
             if (min == 0 && max == 0) {

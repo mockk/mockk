@@ -1,9 +1,13 @@
 package io.mockk.impl.verify
 
 import io.mockk.ArrayMatcher
+import io.mockk.CapturingNullableSlotMatcher
+import io.mockk.CapturingSlotMatcher
 import io.mockk.EqMatcher
 import io.mockk.Invocation
+import io.mockk.InvocationMatcher
 import io.mockk.Matcher
+import io.mockk.MockKException
 import io.mockk.MockKSettings
 import io.mockk.RecordedCall
 import io.mockk.SameInstanceMatcher
@@ -142,6 +146,17 @@ object VerificationHelpers {
             } ?: return ""
         return "\n\nnote: $divergingMatcher had no stubbed answer / threw during execution" +
             " — this is likely where the sequence diverged"
+    }
+}
+
+internal fun InvocationMatcher.checkSlotCapture(matchedCallCount: Int) {
+    if (matchedCallCount > 1 && args.any { it is CapturingSlotMatcher<*> || it is CapturingNullableSlotMatcher<*> }) {
+        val msg =
+            "$this execution is being verified more than once and its arguments are being " +
+                "captured with a slot.\n" +
+                "This will store only the argument of the last invocation in the slot.\n" +
+                "If you want to store all the arguments, use a mutableList to capture arguments."
+        throw MockKException(msg)
     }
 }
 
