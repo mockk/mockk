@@ -72,18 +72,11 @@ internal class FunctionScopedVerificationAcknowledger(
 
             val allCalls = stub.allRecordedCalls().filter { it.method in methodSet }
             val verifiedCalls = stub.verifiedCalls().filter { it.method in methodSet }
-            val allCallRefs = allCalls.map { InternalPlatform.ref(it) }.toHashSet() // as hashSet for search optimization
-            val verifiedCallRefs = verifiedCalls.map { InternalPlatform.ref(it) }.toHashSet() // for search optimization
-
-            if (allCallRefs == verifiedCallRefs) return@forEach
-
+            val verifiedCallRefs = verifiedCalls.map { InternalPlatform.ref(it) }.toHashSet()
             val notVerified = allCalls.filter { InternalPlatform.ref(it) !in verifiedCallRefs }
-            val nonVerifiedReport =
-                VerificationReportFormatter.reportNotVerified(
-                    allCalls.size,
-                    verifiedCalls.size,
-                    notVerified,
-                )
+            if (notVerified.isEmpty()) return@forEach
+
+            val nonVerifiedReport = VerificationReportFormatter.reportNotVerified(allCalls.size, notVerified)
             throw AssertionError("Verification acknowledgment failed$nonVerifiedReport")
         }
 

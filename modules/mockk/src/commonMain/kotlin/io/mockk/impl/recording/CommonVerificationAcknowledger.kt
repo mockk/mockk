@@ -47,11 +47,7 @@ class CommonVerificationAcknowledger(
 
         val nonVerifiedReport =
             safeToString.exec {
-                VerificationReportFormatter.reportNotVerified(
-                    allCalls.size,
-                    verifiedCalls.size,
-                    notVerified,
-                )
+                VerificationReportFormatter.reportNotVerified(allCalls.size, notVerified)
             }
         throw AssertionError("Verification acknowledgment failed$nonVerifiedReport")
     }
