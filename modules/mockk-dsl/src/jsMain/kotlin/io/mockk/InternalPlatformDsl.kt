@@ -108,6 +108,12 @@ actual object InternalPlatformDsl {
         value: Any?,
     ): Unit = throw MockKException("dynamic set is not supported on JS platform")
 
+    actual fun dynamicSetFieldIfPresent(
+        self: Any,
+        name: String,
+        value: Any?,
+    ): Boolean = throw MockKException("dynamic set is not supported on JS platform")
+
     actual fun <T> threadLocal(initializer: () -> T): InternalRef<T> =
         object : InternalRef<T> {
             override val value = initializer()

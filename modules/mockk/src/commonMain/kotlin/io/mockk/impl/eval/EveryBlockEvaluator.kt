@@ -7,6 +7,8 @@ import io.mockk.MockKGateway.Stubber
 import io.mockk.MockKMatcherScope
 import io.mockk.MockKStubScope
 import io.mockk.impl.recording.AutoHinter
+import io.mockk.impl.recording.CommonCallRecorder
+import io.mockk.impl.recording.states.StubbingAwaitingAnswerState
 import io.mockk.impl.stub.AnswerAnsweringOpportunity
 
 class EveryBlockEvaluator(
@@ -31,7 +33,12 @@ class EveryBlockEvaluator(
 
         record(scope, mockBlock, coMockBlock)
 
-        val opportunity = callRecorder().answerOpportunity()
+        val recorder = callRecorder()
+        if (lenient && recorder is CommonCallRecorder) {
+            // The opportunity below represents only the last call in a chain.
+            (recorder.state as? StubbingAwaitingAnswerState)?.lenientChainedCalls = true
+        }
+        val opportunity = recorder.answerOpportunity()
 
         if (lenient) {
             (opportunity as? AnswerAnsweringOpportunity<*>)?.markLenient()
