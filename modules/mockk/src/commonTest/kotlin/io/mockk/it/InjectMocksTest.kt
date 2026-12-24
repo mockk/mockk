@@ -49,6 +49,57 @@ class InjectMocksTest {
 }
 
 /**
+ * A property that has no value yet must not hide another property of a matching type
+ */
+class InjectMocksSkipUnsetPropertyTest {
+    interface Repository
+
+    class CachedRepository(
+        val delegate: Repository,
+    ) : Repository
+
+    class Service {
+        lateinit var source: Repository
+    }
+
+    class DecoratorTarget {
+        @MockK
+        lateinit var repository: Repository
+
+        @InjectMockKs
+        lateinit var cachedRepository: CachedRepository
+    }
+
+    class NullPropertyTarget {
+        var backup: Repository? = null
+
+        @MockK
+        lateinit var repository: Repository
+
+        @InjectMockKs
+        lateinit var service: Service
+    }
+
+    @Test
+    fun decoratorReceivesTheMockAndNotItself() {
+        val target = DecoratorTarget()
+
+        MockKAnnotations.init(target)
+
+        kotlin.test.assertSame(target.repository, target.cachedRepository.delegate)
+    }
+
+    @Test
+    fun nullPropertyIsSkipped() {
+        val target = NullPropertyTarget()
+
+        MockKAnnotations.init(target)
+
+        kotlin.test.assertSame(target.repository, target.service.source)
+    }
+}
+
+/**
  * See issue #1356
  * Test for injecting mocks as a List
  */
