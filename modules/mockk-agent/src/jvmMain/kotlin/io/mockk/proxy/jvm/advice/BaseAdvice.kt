@@ -57,6 +57,10 @@ internal open class BaseAdvice(
             handlers[self::class.java]
                 ?: return
 
+        if (ClassLoadingGuard.isCreatedByClassLoading(self.javaClass)) {
+            return
+        }
+
         handler.invocation(self, null, null, arguments)
     }
 
