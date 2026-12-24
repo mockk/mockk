@@ -85,6 +85,29 @@ class UnnecessaryStubbingLenientTest {
     }
 
     @Test
+    fun regularStubReplacingALenientStubIsCheckedUntilUsed() {
+        val mock = mockk<MockCls>()
+        lenient { every { mock.op(1) } returns 1 }
+        every { mock.op(1) } returns 2
+
+        val error = assertFailsWith<AssertionError> { checkUnnecessaryStub(mock) }
+        assertTrue(error.message!!.contains("op(eq(1))"))
+
+        assertEquals(2, mock.op(1))
+        checkUnnecessaryStub(mock)
+    }
+
+    @Test
+    fun lenientStubReplacingARegularStubIsExempt() {
+        val mock = mockk<MockCls>()
+        every { mock.op(1) } returns 1
+        lenient { every { mock.op(1) } returns 2 }
+
+        checkUnnecessaryStub(mock)
+        assertEquals(2, mock.op(1))
+    }
+
+    @Test
     fun eachLenientBlockAffectsOnlyItsOwnStubs() {
         val mock = mockk<MockCls>()
 

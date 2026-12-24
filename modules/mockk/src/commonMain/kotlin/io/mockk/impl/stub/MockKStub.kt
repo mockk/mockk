@@ -360,10 +360,11 @@ open class MockKStub(
 
     override fun lenientMatchers(): Set<InvocationMatcher> =
         InternalPlatform.synchronized(answers) {
+            // Keep the last answer for each matcher, just as matcherUsages does.
             answers
-                .filter { it.lenient }
-                .map { it.matcher }
-                .toSet()
+                .associate { it.matcher to it.lenient }
+                .filterValues { it }
+                .keys
         }
 
     override fun toStr() = "${type.simpleName}($name)"
