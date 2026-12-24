@@ -5565,6 +5565,7 @@ data class Invocation(
             callStack,
             originalCall,
             fieldValueProvider,
+            originalCallWithArgs,
         )
 
     override fun equals(other: Any?): Boolean {
