@@ -21,6 +21,7 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class VerificationAcknowledgeTest {
     class MockCls {
@@ -750,7 +751,10 @@ class VerificationAcknowledgeTest {
     @Test
     fun `confirmVerified still fails for a call recorded but not verified after a partial clear`() {
         doCalls1()
-        verify { mock.op(5) }
+        verify {
+            mock.op(5)
+            mock.op(6)
+        }
 
         clearMocks(
             mock,
@@ -763,9 +767,27 @@ class VerificationAcknowledgeTest {
 
         assertEquals(2, mock.op(6))
 
-        assertFailsWith<AssertionError> {
-            confirmVerified(mock)
-        }
+        val message = assertFailsWith<AssertionError> { confirmVerified(mock) }.message!!
+        assertTrue("Verified call count: 0" in message, message)
+        assertTrue("Recorded call count: 1" in message, message)
+        assertEquals("1) $mock.op(6)", message.reportSection("Not verified calls:"))
+    }
+
+    @Test
+    fun `confirmVerified counts only current verified calls after a partial clear`() {
+        val consumer = mockk<Consumer>(relaxed = true)
+        consumer.accept(5)
+        verify { consumer.accept(5) }
+        clearMocks(consumer, recordedCalls = true, verificationMarks = false)
+
+        consumer.accept(5)
+        verify { consumer.accept(5) }
+        consumer.accept(5)
+
+        val message = assertFailsWith<AssertionError> { confirmVerified(consumer) }.message!!
+        assertTrue("Verified call count: 1" in message, message)
+        assertTrue("Recorded call count: 2" in message, message)
+        assertEquals("1) $consumer.accept(5)", message.reportSection("Not verified calls:"))
     }
 
     @Test

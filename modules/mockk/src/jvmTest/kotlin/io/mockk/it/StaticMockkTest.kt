@@ -1,6 +1,7 @@
 package io.mockk.it
 
 import io.mockk.MockKException
+import io.mockk.clearMocks
 import io.mockk.clearStaticMockk
 import io.mockk.confirmVerified
 import io.mockk.declaringKotlinFile
@@ -152,6 +153,25 @@ class StaticMockkTest {
 
         verify(exactly = 1) { 5 oper 6 }
         confirmVerified(Int::oper)
+    }
+
+    @Test
+    fun confirmVerifiedIgnoresMarksForClearedStaticCalls() {
+        mockkStatic(Int::oper) {
+            5 oper 6
+            verify { 5 oper 6 }
+            clearMocks(Int::oper.declaringKotlinFile.java, recordedCalls = true, verificationMarks = false)
+
+            confirmVerified(Int::oper)
+
+            5 oper 6
+            val message = assertFailsWith<AssertionError> { confirmVerified(Int::oper) }.message!!
+            assertContains(message, "Verified call count: 0")
+            assertContains(message, "Recorded call count: 1")
+
+            verify { 5 oper 6 }
+            confirmVerified(Int::oper)
+        }
     }
 
     @Test
