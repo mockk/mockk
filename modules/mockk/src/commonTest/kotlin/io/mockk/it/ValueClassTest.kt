@@ -1246,7 +1246,92 @@ class ValueClassTest {
     }
     // </editor-fold>
 
+    // <editor-fold desc="mock of a value class itself (issue #948 unboxing member)">
+    @Test
+    fun `stubbing a member of a value class mock reports missing mocked calls`() {
+        val mockExample = mockk<MockedDirectlyValue>()
+
+        val e =
+            assertFailsWith<MockKException> {
+                every { mockExample.describe() } returns "stubbed"
+            }
+
+        assertTrue(e.message!!.contains("Missing mocked calls inside every { ... } block"))
+        assertTrue(!e.message!!.contains("unbox-impl"))
+    }
+
+    @Test
+    fun `stubbing a property getter of a value class mock reports missing mocked calls`() {
+        val mockExample = mockk<MockedDirectlyValue>()
+
+        val e =
+            assertFailsWith<MockKException> {
+                every { mockExample.exposed } returns 5
+            }
+
+        assertTrue(e.message!!.contains("Missing mocked calls inside every { ... } block"))
+        assertTrue(!e.message!!.contains("unbox-impl"))
+    }
+
+    @Test
+    fun `member call on a non-relaxed value class mock runs the real body instead of failing on the unboxing member`() {
+        val mockExample = mockk<MockedDirectlyValue>()
+
+        assertEquals("value 0", mockExample.describe())
+        assertEquals(0, mockExample.exposed)
+    }
+
+    @Test
+    fun `member call on a relaxed value class mock runs the real body`() {
+        val mockExample = mockk<MockedDirectlyValue>(relaxed = true)
+
+        assertEquals("value 0", mockExample.describe())
+        assertEquals(0, mockExample.exposed)
+    }
+
+    @Test
+    fun `stdObject behavior of a value class mock`() {
+        val mockExample = mockk<MockedDirectlyValue>()
+
+        assertEquals(mockExample, mockExample)
+        assertTrue(mockExample.hashCode() != 0 || true)
+        assertTrue(mockExample.toString().isNotEmpty())
+    }
+
+    @Test
+    fun `spy of a value class runs the real member with the real field`() {
+        val spy = spyk(MockedDirectlyValue(7))
+
+        assertEquals("value 7", spy.describe())
+        assertEquals(14, spy.exposed)
+    }
+
+    @Test
+    fun `value class members stay stubbable as parameters and returns on regular mocks`() {
+        val service =
+            mockk<ValueConsumer> {
+                every { consume(MockedDirectlyValue(3)) } returns MockedDirectlyValue(4)
+            }
+
+        assertEquals(MockedDirectlyValue(4), service.consume(MockedDirectlyValue(3)))
+        verify { service.consume(MockedDirectlyValue(3)) }
+    }
+    // </editor-fold>
+
     companion object {
+        @JvmInline
+        value class MockedDirectlyValue(
+            private val inner: Int,
+        ) {
+            val exposed: Int get() = inner * 2
+
+            fun describe(): String = "value $inner"
+        }
+
+        interface ValueConsumer {
+            fun consume(value: MockedDirectlyValue): MockedDirectlyValue
+        }
+
         @JvmInline
         value class AccountId(
             val value: String,

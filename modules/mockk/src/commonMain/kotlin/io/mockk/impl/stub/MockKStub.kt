@@ -190,8 +190,23 @@ open class MockKStub(
             relaxed -> true
             relaxUnitFun &&
                 invocation.method.returnsUnit -> true
+            isValueClassUnboxingMember(invocation) -> true
             else -> false
         }
+
+    /**
+     * Kotlin lowers a member call on a value-class-typed value to a read of the synthetic
+     * `unbox-impl` member followed by the static `...-impl(...)` function of the member, so
+     * simply assigning a mock of a value class to a local dispatches the read to the stub in
+     * the answering state and fails with "no answer found for X.unbox-impl()" (issue #948).
+     * The member itself is never stubbable (the static `-impl` function is not dispatched to
+     * the mock), so the read is relaxed like a relaxed answer would fabricate the value.
+     * Calls made while recording a block never reach here: they are recorded and later
+     * removed as unboxing casts, which keeps the recording of value-class results intact.
+     */
+    private fun isValueClassUnboxingMember(invocation: Invocation) =
+        invocation.method.name.endsWith("unbox-impl") &&
+            invocation.method.paramTypes.isEmpty()
 
     override fun recordCall(invocation: Invocation) = recordCall(invocation, null)
 
