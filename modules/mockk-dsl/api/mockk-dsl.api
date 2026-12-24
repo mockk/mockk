@@ -365,6 +365,7 @@ public final class io/mockk/InternalPlatformDsl {
 	public final fun dynamicGet (Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;
 	public final fun dynamicSet (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun dynamicSetField (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun dynamicSetFieldIfPresent (Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Z
 	public final fun identityHashCode (Ljava/lang/Object;)I
 	public final fun makeAccessible (Ljava/lang/reflect/AccessibleObject;)V
 	public final fun runCoroutine (Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;

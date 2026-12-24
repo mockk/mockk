@@ -16,6 +16,7 @@ class StubbingAwaitingAnswerState(
     recorder: CommonCallRecorder,
 ) : CallRecordingState(recorder) {
     val log = recorder.safeToString(Logger<StubbingAwaitingAnswerState>())
+    internal var lenientChainedCalls = false
 
     override fun answerOpportunity(): MockKGateway.AnswerOpportunity<*> {
         val calls = recorder.calls
@@ -45,6 +46,9 @@ class StubbingAwaitingAnswerState(
                 }
 
             stub.addAnswer(recordedCall.matcher, ans)
+            if (!lastCall && lenientChainedCalls) {
+                stub.markAnswerLenient(recordedCall.matcher)
+            }
 
             if (stub::class == MockKStub::class) {
                 assignFieldIfMockingProperty(stub, mock, recordedCall.matcher, ans)
@@ -72,7 +76,7 @@ class StubbingAwaitingAnswerState(
             return
         }
         try {
-            if (ans !is ConstantAnswer) {
+            if (ans !is ConstantAnswer || matcher.method.paramTypes.isNotEmpty()) {
                 return
             }
             val methodName = matcher.method.name
@@ -85,16 +89,16 @@ class StubbingAwaitingAnswerState(
                     // Kotlin compiles properties whose name starts with "is" to a
                     // getter that keeps the property name as-is (`val isActive`
                     // becomes `fun isActive()`), with the backing field also named
-                    // `isActive`. Only zero-argument methods can be such getters.
-                    methodName.startsWith("is") && matcher.method.paramTypes.isEmpty() ->
+                    // `isActive`.
+                    methodName.startsWith("is") ->
                         methodName
                     else -> return
                 }
 
-            InternalPlatformDsl.dynamicSetField(mock, fieldName, ans.constantValue)
-            // The stub affected behavior through the backing field without the getter being
-            // intercepted, so count it as used to keep checkUnnecessaryStub accurate (#1345).
-            stub.markAnswerUsed(matcher)
+            if (InternalPlatformDsl.dynamicSetFieldIfPresent(mock, fieldName, ans.constantValue)) {
+                // The original method can read the field without calling the getter (#1345).
+                stub.markAnswerUsed(matcher)
+            }
         } catch (ex: Exception) {
             if (MockKSettings.failOnSetBackingFieldException) {
                 log.error(ex) { "Failed to set backing field" }

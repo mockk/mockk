@@ -45,6 +45,13 @@ expect object InternalPlatformDsl {
         value: Any?,
     )
 
+    /** Returns false if the field is absent. Errors writing an existing field still propagate. */
+    fun dynamicSetFieldIfPresent(
+        self: Any,
+        name: String,
+        value: Any?,
+    ): Boolean
+
     fun <T> threadLocal(initializer: () -> T): InternalRef<T>
 
     fun counter(): InternalCounter

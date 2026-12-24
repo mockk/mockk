@@ -230,6 +230,14 @@ actual object InternalPlatformDsl {
         name: String,
         value: Any?,
     ) {
+        dynamicSetFieldIfPresent(self, name, value)
+    }
+
+    actual fun dynamicSetFieldIfPresent(
+        self: Any,
+        name: String,
+        value: Any?,
+    ): Boolean {
         // The property backing a stubbed getter is often declared in a superclass of the
         // mocked class (issue #1371): the compiler reads such a field directly, bypassing the
         // getter, so the value has to be written where the field actually lives.
@@ -239,10 +247,11 @@ actual object InternalPlatformDsl {
             if (field != null) {
                 makeAccessible(field)
                 field.set(self, value)
-                return
+                return true
             }
             clazz = clazz.superclass
         }
+        return false
     }
 
     fun makeAccessible(obj: AccessibleObject) {
