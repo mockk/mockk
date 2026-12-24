@@ -21,6 +21,7 @@ import io.mockk.verifySequence
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -354,6 +355,45 @@ class WasNotCalledTest {
 
         verify(exactly = 1) { mock.stringOp(1) }
         verify(exactly = 1) { mock.flowOp(any(), any()) }
+    }
+
+    @Test
+    fun failedWasNotCalledDoesNotCaptureArguments() {
+        every { mock.stringOp(1) } returns "stubbed"
+        mock.stringOp(1)
+        val captured = mutableListOf<Int>()
+
+        assertFailsWith<AssertionError> {
+            verify {
+                mock.stringOp(capture(captured))
+                mock.stringOp(1) wasNot Called
+            }
+        }
+        assertTrue(captured.isEmpty())
+
+        verify {
+            mock.stringOp(capture(captured))
+            mock.stringOp(2) wasNot Called
+        }
+        assertEquals(listOf(1), captured)
+        confirmVerified(mock)
+    }
+
+    @Test
+    fun failedWasNotCalledDoesNotMarkOtherCallsVerified() {
+        val other = mockk<MockCls>(relaxed = true)
+        every { mock.stringOp(1) } returns "stubbed"
+        mock.stringOp(1)
+        other.unitOp(2)
+
+        assertFailsWith<AssertionError> {
+            verify {
+                mock.stringOp(1)
+                other wasNot Called
+            }
+        }
+
+        assertFailsWith<AssertionError> { confirmVerified(mock) }
     }
 
     @Test

@@ -65,13 +65,8 @@ class VerifyingState(
                 )
             }
 
-        if (outcome.matches) {
-            verifier.captureArguments()
-        }
-
         log.trace { "Done verification. Outcome: $outcome" }
         failIfNotPassed(outcome, params.inverse)
-        markVerified(outcome)
 
         val hasWasNotCalls = sorter.wasNotCalledCalls.isNotEmpty() || sorter.wasNotCalledCallResults.isNotEmpty()
         if (params.timeout > 0 && hasWasNotCalls) {
@@ -79,6 +74,12 @@ class VerifyingState(
             Thread.sleep((timeoutEnd - System.currentTimeMillis()).coerceAtLeast(0))
         }
         checkWasNotCalled(sorter.wasNotCalledCalls, sorter.wasNotCalledCallResults)
+
+        // Even a matching call can fail an inverse verification or a later wasNot check.
+        if (outcome.matches) {
+            verifier.captureArguments()
+        }
+        markVerified(outcome)
 
         return recorder.factories.answeringState(recorder)
     }

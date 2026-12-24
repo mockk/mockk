@@ -30,6 +30,19 @@ class CapturingTest {
     }
 
     @Test
+    fun failedInverseVerificationDoesNotOverwriteSlot() {
+        mock.doSomething("1", "data1")
+        val dataSlot = slot<String>()
+        dataSlot.captured = "previous"
+
+        assertFailsWith<AssertionError> {
+            verify(inverse = true) { mock.doSomething("1", capture(dataSlot)) }
+        }
+
+        assertEquals("previous", dataSlot.captured)
+    }
+
+    @Test
     fun captureRegularSlot() {
         val mock = mockk<MockCls>()
 
