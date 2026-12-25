@@ -70,6 +70,16 @@ class ConstructorCallVerificationTest {
         override fun equals(other: Any?) = this === other
     }
 
+    class Connection(
+        val host: String,
+    ) {
+        constructor() : this("localhost")
+    }
+
+    class Timer(
+        val seconds: Int = 0,
+    )
+
     interface Archive {
         fun add(vararg files: File)
 
@@ -112,16 +122,40 @@ class ConstructorCallVerificationTest {
 
     @Test
     fun failsWhenNothingWasConstructed() {
-        assertFailsWith<AssertionError> { verify { constructedWith<File>() } }
-        verify(exactly = 0) { constructedWith<File>() }
+        assertFailsWith<AssertionError> { verify { constructedWith<File>(EqMatcher("a"), EqMatcher(1)) } }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher("a"), EqMatcher(1)) }
     }
 
     @Test
-    fun withoutMatchersEveryConstructorCallCounts() {
-        File("a", 1)
-        File(5)
+    fun withoutMatchersOnlyTheConstructorWithoutParametersCounts() {
+        mockkConstructor(Connection::class)
+        Connection()
+        Connection("example.org")
+        Connection()
 
-        verify(exactly = 2) { constructedWith<File>() }
+        verify(exactly = 2) { constructedWith<Connection>() }
+        verify(exactly = 0) { constructedWith<Connection>(EqMatcher("localhost")) }
+    }
+
+    @Test
+    fun withoutMatchersAConstructorWithoutParametersIsNecessary() {
+        mockkConstructor(Timer::class)
+
+        val timerMessage = assertFailsWith<MockKException> { verify(exactly = 0) { constructedWith<Timer>() } }.message!!
+        val fileMessage = assertFailsWith<MockKException> { verify(exactly = 0) { constructedWith<File>() } }.message!!
+
+        assertTrue("constructedWith<Timer>(EqMatcher(seconds))" in timerMessage, timerMessage)
+        assertTrue("constructedWith<File>(EqMatcher(name), EqMatcher(size))" in fileMessage, fileMessage)
+    }
+
+    @Test
+    fun callWithOnlyDefaultArgumentsIsTheSameFromKotlinAndJava() {
+        mockkConstructor(Timer::class)
+        Timer()
+        // Java code sees this generated constructor as `new Timer()`
+        Timer::class.java.getDeclaredConstructor().newInstance()
+
+        verify(exactly = 2) { constructedWith<Timer>(EqMatcher(0)) }
     }
 
     @Test
@@ -135,7 +169,6 @@ class ConstructorCallVerificationTest {
     fun secondaryConstructorCountsOnceWithItsOwnArguments() {
         File(5)
 
-        verify(exactly = 1) { constructedWith<File>() }
         verify(exactly = 1) { constructedWith<File>(EqMatcher(5)) }
         verify(exactly = 0) { constructedWith<File>(EqMatcher("file-5"), EqMatcher(7)) }
     }
@@ -276,7 +309,7 @@ class ConstructorCallVerificationTest {
         every { File("a", 1).read() } returns "stubbed"
         verify(exactly = 0) { File("a", 1).read() }
 
-        verify(exactly = 0) { constructedWith<File>() }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher("a"), EqMatcher(1)) }
     }
 
     @Test
@@ -286,7 +319,7 @@ class ConstructorCallVerificationTest {
 
         verify { archive.add(match { it !== File("b", 1) }) }
 
-        verify(exactly = 1) { constructedWith<File>() }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher("b"), EqMatcher(1)) }
     }
 
     @Test
@@ -347,19 +380,19 @@ class ConstructorCallVerificationTest {
 
     @Test
     fun clearForgetsConstructorCalls() {
-        File("a", 1)
+        File(5)
         clearConstructorMockk(File::class, recordedCalls = false)
-        verify(exactly = 1) { constructedWith<File>() }
+        verify(exactly = 1) { constructedWith<File>(EqMatcher(5)) }
 
         clearConstructorMockk(File::class)
-        verify(exactly = 0) { constructedWith<File>() }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher(5)) }
 
         clearMocks(File(5))
-        verify(exactly = 0) { constructedWith<File>() }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher(5)) }
 
-        File("a", 1)
+        File(5)
         clearAllMocks()
-        verify(exactly = 0) { constructedWith<File>() }
+        verify(exactly = 0) { constructedWith<File>(EqMatcher(5)) }
     }
 
     @Test

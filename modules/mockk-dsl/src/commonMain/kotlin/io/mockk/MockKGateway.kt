@@ -129,11 +129,11 @@ interface MockKGateway {
 
         /**
          * Returns the arguments of every recorded constructor call of [cls] that [matchers] accept,
-         * in the order of the calls. An empty [matchers] list accepts every call.
+         * in the order of the calls, or of all calls if [matchers] is `null`.
          */
         fun constructorCalls(
             cls: KClass<*>,
-            matchers: List<Matcher<*>> = emptyList(),
+            matchers: List<Matcher<*>>? = null,
         ): List<List<Any?>> = emptyList()
 
         /**

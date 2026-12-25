@@ -32,6 +32,8 @@ import java.util.concurrent.Callable
 import kotlin.concurrent.getOrSet
 import kotlin.reflect.KClass
 import kotlin.reflect.full.cast
+import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.javaConstructor
 
 class JvmConstructorMockFactory(
     val constructorProxyMaker: MockKConstructorProxyMaker,
@@ -135,12 +137,30 @@ class JvmConstructorMockFactory(
                 getConstructorMock(args)?.also { it.users++ }?.representativeMock
             }
 
-        internal fun constructorCalls(matchers: List<Matcher<*>>): List<List<Any?>> =
-            synchronized(handlers) { allHandlers().map { it.prototype } }
+        internal fun constructorCalls(matchers: List<Matcher<*>>?): List<List<Any?>> {
+            val hasConstructorWithoutParameters by lazy { cls.constructors.any { it.javaConstructor?.parameterCount == 0 } }
+            if (matchers?.isEmpty() == true && !hasConstructorWithoutParameters) {
+                throw MockKException(noConstructorWithoutParameters())
+            }
+            return synchronized(handlers) { allHandlers().map { it.prototype } }
                 .flatMap { synchronized(it.constructorCalls) { it.constructorCalls.toList() } }
                 .sortedBy { it.timestamp }
-                .mapNotNull { it.args }
-                .filter { matchers.isEmpty() || (matchTypes(it, matchers) && matchArgs(it.toTypedArray(), matchers)) }
+                .mapNotNull { call ->
+                    // Java calls a generated constructor that passes the default values to the real one
+                    call.args?.ifEmpty { call.delegatedArgs.takeIf { !hasConstructorWithoutParameters }.orEmpty() }
+                }.filter { matchers == null || (matchTypes(it, matchers) && matchArgs(it.toTypedArray(), matchers)) }
+        }
+
+        private fun noConstructorWithoutParameters(): String {
+            val name = cls.toStr()
+            val parameters = (cls.primaryConstructor ?: cls.constructors.first()).parameters
+            val matchers =
+                parameters
+                    .joinToString { "EqMatcher(${it.name ?: if (cls.isInner) "outer" else "..."})" }
+                    .ifEmpty { "EqMatcher(...)" }
+            return "constructedWith<$name>() verifies calls of a constructor without parameters, but $name has none. " +
+                "Pass one matcher for each argument, also for default values: constructedWith<$name>($matchers)"
+        }
 
         private fun matchTypes(
             args: List<Any?>,
@@ -238,8 +258,8 @@ class JvmConstructorMockFactory(
             if ((gatewayAccess.callRecorder() as? CommonCallRecorder)?.state?.countsConstructorCalls != false) {
                 // A constructor that calls another one with this(...) ends after it, for the same object
                 val delegatedCall = (gatewayAccess.stubRepository[self] as? ConstructorStub)?.constructorCall?.value as? ConstructorCall
+                val constructorCall = ConstructorCall(args.toList(), delegatedCall?.args.takeIf { args.isEmpty() })
                 delegatedCall?.args = null
-                val constructorCall = ConstructorCall(args.toList())
                 mock.prototype.constructorCalls.add(constructorCall)
                 stub.constructorCall = InternalPlatform.weakRef(constructorCall)
                 gatewayAccess.stubRepository.notifyConstructorCalled(cls)
@@ -347,7 +367,7 @@ class JvmConstructorMockFactory(
 
     override fun constructorCalls(
         cls: KClass<*>,
-        matchers: List<Matcher<*>>,
+        matchers: List<Matcher<*>>?,
     ): List<List<Any?>> = getMockVariant(cls)?.constructorCalls(matchers) ?: emptyList()
 
     override fun releasePlaceholder(

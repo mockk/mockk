@@ -2883,9 +2883,8 @@ open class MockKMatcherScope(
     /**
      * Stands for the objects that were constructed with arguments that [matchers] accept.
      *
-     * In a `verify` block without any call, it verifies the constructor calls themselves:
-     * `verify(exactly = 0) { constructedWith<T>() }` checks that no object was created, while
-     * `verify(exactly = 0) { anyConstructed<T>() }` checks that no created object was used.
+     * In a `verify` block without any call, it verifies the constructor calls themselves.
+     * Without [matchers], these are the calls of the constructor without parameters.
      */
     @Suppress("UNCHECKED_CAST")
     inline fun <reified T : Any> constructedWith(vararg matchers: Matcher<*>): T =
