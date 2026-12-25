@@ -23,6 +23,7 @@ public class JvmMockKHashMapStaticProxyAdvice extends BaseAdvice {
     @OnMethodEnter(skipOn = OnNonDefaultValue.class)
     private static Callable<?> enterStatic(@ProxyAdviceId long id,
                                            @Origin final Method method,
+                                           @Origin("#r") final String returnTypeName,
                                            @AllArguments final Object[] arguments) throws Throwable {
         if (arguments.length == 1 && arguments[0] == HashMap.class) {
             return null;
@@ -32,7 +33,7 @@ public class JvmMockKHashMapStaticProxyAdvice extends BaseAdvice {
         if (dispatcher == null) {
             return null;
         }
-        return dispatcher.handler(self, method, arguments);
+        return dispatcher.handler(self, JvmMockKDispatcher.exactMethod(method, returnTypeName), arguments);
     }
 
     @OnMethodExit
