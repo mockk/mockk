@@ -4,6 +4,7 @@ import io.mockk.Invocation
 import io.mockk.InvocationMatcher
 import io.mockk.MethodDescription
 import io.mockk.MockKGateway
+import io.mockk.impl.InternalPlatform
 import kotlin.reflect.KClass
 
 internal class ConstructorPrototypeStub(
@@ -13,6 +14,13 @@ internal class ConstructorPrototypeStub(
 ) : SpyKStub<Any>(type, name, gatewayAccess, true, MockType.CONSTRUCTOR),
     MockKGateway.ConstructorMockFactory.Prototype {
     lateinit var receiver: Any
+
+    val constructorCalls = InternalPlatform.synchronizedMutableList<ConstructorCall>()
+
+    override fun clear(options: MockKGateway.ClearOptions) {
+        super.clear(options)
+        if (options.recordedCalls) constructorCalls.clear()
+    }
 
     // A concrete receiver must see only the records owned by its constructor group.
     val instanceRecords: Stub =

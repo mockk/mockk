@@ -2880,12 +2880,21 @@ open class MockKMatcherScope(
         return placeholder
     }
 
+    /**
+     * Stands for the objects that were constructed with arguments that [matchers] accept.
+     *
+     * In a `verify` block without any call, it verifies the constructor calls themselves:
+     * `verify(exactly = 0) { constructedWith<T>() }` checks that no object was created, while
+     * `verify(exactly = 0) { anyConstructed<T>() }` checks that no created object was used.
+     */
     @Suppress("UNCHECKED_CAST")
     inline fun <reified T : Any> constructedWith(vararg matchers: Matcher<*>): T =
-        MockKGateway.implementation().constructorMockFactory.mockPlaceholder(
-            T::class,
-            args = matchers as Array<Matcher<*>>,
-        )
+        callRecorder.constructorCallPlaceholder(T::class, matchers.asList()) {
+            MockKGateway.implementation().constructorMockFactory.mockPlaceholder(
+                T::class,
+                args = matchers as Array<Matcher<*>>,
+            )
+        }
 }
 
 /**

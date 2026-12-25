@@ -729,6 +729,28 @@ This means that when verifying invocations on a `prototype mock` you have to ens
 the same that where used when stubbing, i.e. the matchers in the `verify` block and in the `every` block must be the
 same.
 
+In a `verify` block without any call, `constructedWith` verifies the constructor calls themselves. Without matchers,
+it accepts every constructor call:
+
+```kotlin
+mockkConstructor(MockCls::class)
+
+MockCls("2")
+MockCls(4)
+
+verify(exactly = 1) { constructedWith<MockCls>(EqMatcher("2")) }
+verify(exactly = 0) { constructedWith<MockCls>(EqMatcher(5)) }
+verify(exactly = 2) { constructedWith<MockCls>() }
+```
+
+This counts constructed objects, including those that were never used, while `verify(exactly = 0) { anyConstructed<MockCls>() }`
+checks that no constructed object was used. Objects that are created inside an `every` or `verify` block are not counted.
+
+Pass one matcher for each constructor parameter, also for a parameter with a default value.
+
+Use a separate `verify` or `coVerify` block for constructor calls. If the block also contains other calls or
+`anyConstructed`, only those are verified. `verifyAll`, `verifyAny`, `verifyOrder` and `verifySequence` do not support it.
+
 When constructor arguments are mocks, prefer `SameInstanceMatcher` (reference match) and reuse the same matcher
 instances in both `every` and `verify`:
 
