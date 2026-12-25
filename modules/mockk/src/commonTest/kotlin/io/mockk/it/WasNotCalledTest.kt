@@ -470,6 +470,78 @@ class WasNotCalledTest {
     }
 
     @Test
+    fun wasNotCalledOnCallResultInsideListArgument() {
+        verify { mock.listOp(listOf(mock.intOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnCallResultInsidePairArgument() {
+        verify { mock.pairOp(mock.intOp(1) to mock.intOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnCallResultInsideMapValue() {
+        verify { mock.mapOp(mapOf("k" to mock.intOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnCallResultInsideNestedListArgument() {
+        verify { mock.nestedListOp(listOf(listOf(mock.intOp(1)))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnCallResultInsideListElementOfVarargArgument() {
+        verify { mock.varargOp(listOf(mock.intOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun coVerifyWasNotCalledOnSuspendCallResultInsideListArgument() {
+        coVerify { mock.suspendListOp(listOf(mock.intSuspendOp(1))) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnChildMockInsideListArgument() {
+        val parent = mockk<ParentCls>(relaxed = true)
+        verify { parent.childListOp(listOf(parent.child)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnChildMockInsideListElementOfVarargArgument() {
+        val parent = mockk<ParentCls>(relaxed = true)
+        verify { parent.childVarargOp(listOf(parent.child)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnCallResultInsideListArgumentStillThrowsAssertionErrorIfNegatedCallHasBeenCalled() {
+        every { mock.listOp(any()) } returns "stubbed"
+
+        mock.listOp(listOf(0))
+
+        val error =
+            assertFailsWith<AssertionError> {
+                verify { mock.listOp(listOf(mock.intOp(1))) wasNot Called }
+            }
+        assertTrue(error.message!!.contains("should not be called"), error.message)
+    }
+
+    @Test
+    fun plainLiteralContainerElementOfTheSameTypeDoesNotRemovePrecedingRegularCall() {
+        assertFailsWith<AssertionError> {
+            verify {
+                mock.doubleOp(5)
+                mock.doubleListOp(listOf(0.0)) wasNot Called
+            }
+        }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresCallResultsInsideListArgument() {
+        assertFailsWith<AssertionError> {
+            verify { mock.listOp(listOf(mock.intOp(1))) }
+        }
+    }
+
+    @Test
     fun wasNotCalledOnMethodCallResultWithArgumentCallResultStillThrowsAssertionErrorIfMatchingCallHasBeenCalled() {
         every { mock.stringOp(0) } returns "stubbed"
 
@@ -768,6 +840,20 @@ class WasNotCalledTest {
         fun nullableValueClassOp(a: Int): VcNullable = VcNullable(null)
 
         fun stringValueClassOp(a: Int): VcNullable = VcNullable("value:$a")
+
+        fun listOp(values: List<Int>): String = "size:${values.size}"
+
+        fun nestedListOp(values: List<List<Int>>): String = "depth:${values.size}"
+
+        fun pairOp(values: Pair<Int, Int>): String = "pair:${values.first},${values.second}"
+
+        fun mapOp(values: Map<String, Int>): String = "map:${values.size}"
+
+        fun doubleListOp(values: List<Double>): String = "size:${values.size}"
+
+        fun varargOp(vararg values: Any): Int = values.size
+
+        suspend fun suspendListOp(values: List<Int>): String = "size:${values.size}"
     }
 
     @JvmInline
@@ -792,6 +878,18 @@ class WasNotCalledTest {
         class NestedCls {
             fun nestedOp(): String = "nested"
         }
+    }
+
+    open class ChildCls {
+        fun op(x: Int) = x
+    }
+
+    open class ParentCls {
+        val child = ChildCls()
+
+        fun childListOp(children: List<ChildCls>): Int = 1
+
+        fun childVarargOp(vararg children: Any): Int = 2
     }
 
     interface Repository {
