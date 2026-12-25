@@ -16,6 +16,7 @@ import kotlin.reflect.KType
 import kotlin.reflect.KTypeParameter
 import kotlin.reflect.full.allSuperclasses
 import kotlin.reflect.full.functions
+import kotlin.reflect.full.isSubclassOf
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
@@ -116,8 +117,8 @@ actual object InternalPlatformDsl {
                 .allAncestorFunctions()
                 .filter { it.name == methodName && it.parameters.size == params.size }
         val func =
-            candidates.firstOrNull { it.matchesDynamicCall(params, allowSuspendFallback = false) }
-                ?: candidates.firstOrNull { it.matchesDynamicCall(params, allowSuspendFallback = true) }
+            candidates.filter { it.matchesDynamicCall(params, allowSuspendFallback = false) }.mostSpecific()
+                ?: candidates.filter { it.matchesDynamicCall(params, allowSuspendFallback = true) }.mostSpecific()
                 ?: throw MockKException(
                     "can't find function $methodName(${args.joinToString(", ")}) of class ${self.javaClass.name} for dynamic call.\n" +
                         "If you were trying to verify a private function, make sure to provide type information to exactly match the functions signature.",
@@ -143,6 +144,29 @@ actual object InternalPlatformDsl {
                 null -> allowSuspendFallback && parameter.type.matchesSuspendFunctionOnJvm(value)
                 else -> false
             }
+        }
+
+    /**
+     * The overload the compiler would choose for the same arguments: `log(String)` rather than
+     * `log(Any)` for a string. If none is more specific than all the others, the first one is used.
+     */
+    private fun Sequence<KFunction<*>>.mostSpecific(): KFunction<*>? {
+        val overloads = toList()
+        return overloads.firstOrNull { overload -> overloads.all { overload.isAsSpecificAs(it) } } ?: overloads.firstOrNull()
+    }
+
+    private fun KFunction<*>.isAsSpecificAs(other: KFunction<*>): Boolean =
+        parameters.zip(other.parameters).all { (parameter, otherParameter) ->
+            val cls = parameter.type.upperClass() ?: return@all false
+            val otherCls = otherParameter.type.upperClass() ?: return@all false
+            cls.isSubclassOf(otherCls)
+        }
+
+    private fun KType.upperClass(): KClass<*>? =
+        when (val classifier = classifier) {
+            is KClass<*> -> classifier
+            is KTypeParameter -> classifier.upperBounds.firstOrNull()?.classifier as? KClass<*>
+            else -> null
         }
 
     private fun KFunction<*>.acceptsNull(type: KType): Boolean {
