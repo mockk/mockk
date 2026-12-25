@@ -2,6 +2,9 @@ package io.mockk.it
 
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.spyk
 import io.mockk.verify
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +30,18 @@ class SameParameterTypesMethodTest {
         operator fun get(key: String): String? = params[key]?.toString()
 
         inline operator fun <reified T> get(key: String): T? = params[key] as? T
+    }
+
+    class Counter {
+        fun count(names: List<String>): Int = names.size
+
+        fun count(ages: List<Int>): Array<Int> = ages.toTypedArray()
+    }
+
+    object Registry {
+        fun find(names: List<String>): String = "real name"
+
+        fun find(ages: List<Int>): List<String> = listOf("real age")
     }
 
     @Test
@@ -58,4 +73,59 @@ class SameParameterTypesMethodTest {
         assertEquals("stubbed", mock["key"])
         verify { mock["key"] }
     }
+
+    @Test
+    fun bothOverloadsAreStubbedOnOneMock() {
+        val mock = mockk<Greeter>()
+
+        every { mock.hello(any<List<String>>()) } returns "stubbed"
+        every { mock.hello(any<List<Int>>()) } returns listOf("stubbed")
+
+        assertEquals("stubbed", mock.hello(listOf("bob")))
+        assertEquals(listOf("stubbed"), mock.hello(listOf(42)))
+        verify(exactly = 1) { mock.hello(listOf("bob")) }
+        verify(exactly = 1) { mock.hello(listOf(42)) }
+    }
+
+    @Test
+    fun spyRunsTheOverloadThatWasCalled() {
+        val spy = spyk(Counter())
+
+        assertEquals(1, spy.count(listOf("bob")))
+        assertEquals(listOf(42), spy.count(listOf(42)).toList())
+    }
+
+    @Test
+    fun bothOverloadsOfAnObjectAreStubbed() {
+        mockkObject(Registry) {
+            every { Registry.find(any<List<String>>()) } returns "stubbed"
+            every { Registry.find(any<List<Int>>()) } returns listOf("stubbed")
+
+            assertEquals("stubbed", Registry.find(listOf("bob")))
+            assertEquals(listOf("stubbed"), Registry.find(listOf(42)))
+        }
+    }
+
+    @Test
+    fun staticMockRunsTheOverloadThatWasCalled() {
+        mockkStatic("io.mockk.it.SameParameterTypesMethodTestKt") {
+            assertEquals("real name", lookUp(listOf("bob")))
+            assertEquals(listOf("real age"), lookUp(listOf(42)))
+        }
+    }
+
+    @Test
+    fun bothStaticOverloadsAreStubbed() {
+        mockkStatic("io.mockk.it.SameParameterTypesMethodTestKt") {
+            every { lookUp(any<List<String>>()) } returns "stubbed"
+            every { lookUp(any<List<Int>>()) } returns listOf("stubbed")
+
+            assertEquals("stubbed", lookUp(listOf("bob")))
+            assertEquals(listOf("stubbed"), lookUp(listOf(42)))
+        }
+    }
 }
+
+fun lookUp(names: List<String>): String = "real name"
+
+fun lookUp(ages: List<Int>): List<String> = listOf("real age")

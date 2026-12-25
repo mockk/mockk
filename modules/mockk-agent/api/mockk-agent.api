@@ -136,6 +136,7 @@ public final class io/mockk/proxy/jvm/advice/jvm/WeakMockHandlersMap : io/mockk/
 public abstract class io/mockk/proxy/jvm/dispatcher/JvmMockKDispatcher {
 	public fun <init> ()V
 	public abstract fun constructorDone (Ljava/lang/Object;[Ljava/lang/Object;)V
+	public static fun exactMethod (Ljava/lang/reflect/Method;Ljava/lang/String;)Ljava/lang/reflect/Method;
 	public static fun get (JLjava/lang/Object;)Lio/mockk/proxy/jvm/dispatcher/JvmMockKDispatcher;
 	public abstract fun handle (Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;Ljava/util/concurrent/Callable;)Ljava/lang/Object;
 	public abstract fun handler (Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/util/concurrent/Callable;
