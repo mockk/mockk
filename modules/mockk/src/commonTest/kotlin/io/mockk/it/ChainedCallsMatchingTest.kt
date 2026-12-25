@@ -377,6 +377,95 @@ class ChainedCallsMatchingTest {
 
         verify(exactly = 1) { parent.consumePair(plain to 1) }
     }
+
+    @Test
+    fun verifyMatchesChildMocksInsideListArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeList(listOf(parent.child, parent.child2))
+        parent.child2.op(2)
+
+        verify(exactly = 1) { parent.consumeList(listOf(parent.child, parent.child2)) }
+    }
+
+    @Test
+    fun verifyMatchesSameChildMockTwiceInsideListArgument() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.consumeList(listOf(parent.child, parent.child))
+
+        verify(exactly = 1) { parent.consumeList(listOf(parent.child, parent.child)) }
+    }
+
+    @Test
+    fun verifyMatchesChildMocksInsidePairArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeChildPair(parent.child to parent.child2)
+        parent.child2.op(2)
+
+        verify(exactly = 1) { parent.consumeChildPair(parent.child to parent.child2) }
+    }
+
+    @Test
+    fun verifyMatchesChildMocksInsideMapArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeMap(mapOf(parent.child to 1, parent.child2 to 2))
+        parent.child2.op(2)
+
+        verify(exactly = 1) { parent.consumeMap(mapOf(parent.child to 1, parent.child2 to 2)) }
+    }
+
+    @Test
+    fun verifyMatchesChildMocksInsideArrayArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeArray(arrayOf(parent.child, parent.child2))
+        parent.child2.op(2)
+
+        verify(exactly = 1) { parent.consumeArray(arrayOf(parent.child, parent.child2)) }
+    }
+
+    @Test
+    fun verifyMatchesChildMockInsideListElementOfVarargArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeAllLists(listOf(parent.child))
+        parent.child.op(2)
+
+        verify(exactly = 1) { parent.consumeAllLists(listOf(parent.child)) }
+    }
+
+    @Test
+    fun coVerifyMatchesChildMocksInsideListArgumentWithExtraReads() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+        parent.consumeList(listOf(parent.child, parent.child2))
+        parent.child2.op(2)
+
+        coVerify(exactly = 1) { parent.consumeList(listOf(parent.child, parent.child2)) }
+    }
+
+    @Test
+    fun verifyExactlyZeroStillFailsWhenOnlyListElementReadsHappened() {
+        val parent = mockk<ParentOpClass>(relaxed = true)
+        parent.child.op(1)
+
+        assertFailsWith<AssertionError> {
+            verify(exactly = 0) { parent.consumeList(listOf(parent.child)) }
+        }
+    }
+
+    @Test
+    fun aPlainValueProducerInsideListArgumentStaysDemandedWithTheBlockBounds() {
+        val relaxed = mockk<ParentOpClass>(relaxed = true)
+        relaxed.consumeInts(listOf(relaxed.intOp(1)))
+        relaxed.intOp(1)
+
+        assertFailsWith<AssertionError> {
+            verify(exactly = 1) { relaxed.consumeInts(listOf(relaxed.intOp(1))) }
+        }
+    }
 }
 
 class ChildOpClass {
@@ -385,6 +474,8 @@ class ChildOpClass {
 
 class ParentOpClass {
     val child = ChildOpClass()
+
+    val child2 = ChildOpClass()
 
     fun consume(c: ChildOpClass) = 1
 
@@ -402,5 +493,11 @@ class ParentOpClass {
 
     fun consumeTriple(triple: Triple<ChildOpClass, Int, String>) = 1
 
+    fun consumeChildPair(pair: Pair<ChildOpClass, ChildOpClass>) = 1
+
+    fun consumeAllLists(vararg lists: List<ChildOpClass>) = 1
+
     fun consumeInts(xs: List<Int>) = 1
+
+    fun intOp(x: Int) = x
 }
