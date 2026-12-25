@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import java.io.Serializable
 import java.util.AbstractMap
 import java.util.HashMap
+import kotlin.concurrent.withLock
 
 /**
  * Reproducer for [issue #1289](https://github.com/mockk/mockk/issues/1289):
@@ -33,6 +34,10 @@ import java.util.HashMap
 class Issue1289UnmockkAllSpecMapLeakTest {
     object MockObj {
         fun getValues() = hashMapOf(1 to 1, 2 to 2)
+    }
+
+    object WarmUpObj {
+        fun noop() = Unit
     }
 
     private val issueClasses: List<Class<*>> =
@@ -66,6 +71,28 @@ class Issue1289UnmockkAllSpecMapLeakTest {
     }
 
     @Test
+    fun `classes that stay woven after unmockkAll are reverted once they are idle`() {
+        // Other tests in the same JVM may hold mocks of these JDK classes: only what this scenario
+        // adds has to go.
+        // The gateway is initialized lazily: make sure it exists when this test runs first in the JVM.
+        mockkObject(WarmUpObj)
+        unmockkAll()
+        val before = wovenOrRetired().toSet()
+
+        mockkObject(MockObj)
+        every { MockObj.getValues() } returns hashMapOf(1 to 1)
+        unmockkAll()
+
+        val scenario = issueClasses.filter { it !in before }
+        val deadline = System.nanoTime() + 20_000_000_000L
+        while (wovenOrRetired().any { it in scenario } && System.nanoTime() < deadline) {
+            Thread.sleep(50)
+        }
+
+        assertEquals(emptyList<Class<*>>(), wovenOrRetired().filter { it in scenario })
+    }
+
+    @Test
     fun `chained stubbing through a collection return type still records`() {
         mockkObject(MockObj)
         every { MockObj.getValues()[1] } returns 42
@@ -78,6 +105,21 @@ class Issue1289UnmockkAllSpecMapLeakTest {
      * gateway -> agent factory -> proxy maker -> inline instrumentation -> spec map.
      */
     private fun transformationSpecs(): Map<Class<*>, ClassTransformationSpec> {
+        @Suppress("UNCHECKED_CAST")
+        return specMapField("classSpecs") { (it as Map<Class<*>, ClassTransformationSpec>).toMap() }
+    }
+
+    /** The classes that still carry mockk's advice, or are queued to be reverted. */
+    private fun wovenOrRetired(): List<Class<*>> {
+        val installed = specMapField("installed") { (it as Map<*, *>).keys.toList() }
+        val retired = specMapField("retiredMembers") { (it as Collection<*>).toList() }
+        return (installed + retired).filterIsInstance<Class<*>>()
+    }
+
+    private fun <T> specMapField(
+        name: String,
+        read: (Any?) -> T,
+    ): T {
         val gateway = MockKGateway.implementation()
 
         val agentFactoryField = gateway.javaClass.getDeclaredField("agentFactory")
@@ -96,11 +138,12 @@ class Issue1289UnmockkAllSpecMapLeakTest {
         specMapField.isAccessible = true
         val specMap = specMapField.get(inliner) as ClassTransformationSpecMap
 
-        val classSpecsField = ClassTransformationSpecMap::class.java.getDeclaredField("classSpecs")
-        classSpecsField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val classSpecs = classSpecsField.get(specMap) as Map<Class<*>, ClassTransformationSpec>
-
-        return classSpecs.toMap()
+        val field = ClassTransformationSpecMap::class.java.getDeclaredField(name)
+        field.isAccessible = true
+        // The sweeper thread mutates these weak maps under the registry's own lock, so copy under it.
+        val lockField = ClassTransformationSpecMap::class.java.getDeclaredField("specLock")
+        lockField.isAccessible = true
+        val lock = lockField.get(specMap) as java.util.concurrent.locks.ReentrantLock
+        return lock.withLock { read(field.get(specMap)) }
     }
 }

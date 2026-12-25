@@ -116,6 +116,8 @@ public final class io/mockk/proxy/common/transformation/ClassTransformationSpec 
 
 public final class io/mockk/proxy/common/transformation/ClassTransformationSpecMap {
 	public fun <init> ()V
+	public fun <init> (IJLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (IJLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun applyTransformation (Lio/mockk/proxy/common/transformation/TransformationRequest;Lkotlin/jvm/functions/Function1;)V
 	public final fun get (Ljava/lang/Class;)Lio/mockk/proxy/common/transformation/ClassTransformationSpec;
 	public final fun shouldTransform (Ljava/lang/Class;)Z
