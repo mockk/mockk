@@ -8,10 +8,14 @@ import io.mockk.MockKException
 import io.mockk.MockKGateway
 import io.mockk.MockKGateway.ConstructorMockFactory
 import io.mockk.NullCheckMatcher
+import io.mockk.TypedMatcher
+import io.mockk.checkTypeWithParameterType
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
+import io.mockk.impl.recording.CommonCallRecorder
 import io.mockk.impl.stub.ClearKind
 import io.mockk.impl.stub.CommonClearer
+import io.mockk.impl.stub.ConstructorCall
 import io.mockk.impl.stub.ConstructorPrototypeStub
 import io.mockk.impl.stub.ConstructorStub
 import io.mockk.impl.stub.SpyKStub
@@ -28,6 +32,8 @@ import java.util.concurrent.Callable
 import kotlin.concurrent.getOrSet
 import kotlin.reflect.KClass
 import kotlin.reflect.full.cast
+import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.javaConstructor
 
 class JvmConstructorMockFactory(
     val constructorProxyMaker: MockKConstructorProxyMaker,
@@ -46,6 +52,9 @@ class JvmConstructorMockFactory(
         val cancellations = mutableListOf<MockKCancellation>()
 
         val name = "mockkConstructor<${cls.simpleName}>($argsStr)"
+
+        // The constructed objects and placeholders that need this mock
+        internal var users = 0
 
         init {
             log.trace { "Creating constructor representation mock for ${cls.toStr()}" }
@@ -68,6 +77,7 @@ class JvmConstructorMockFactory(
         fun dispose() {
             cancellations.forEach { it() }
             cancellations.clear()
+            prototype.constructorCalls.clear()
         }
     }
 
@@ -82,14 +92,16 @@ class JvmConstructorMockFactory(
 
         fun getMock(args: Array<Any?>): ConstructorMock? {
             synchronized(handlers) {
-                return handlers.entries
-                    .firstOrNull {
-                        matchArgs(args, it.key)
-                    }?.value
-                    ?: allHandler
-                    ?: getConstructorMock(args.map { eqOrNull(it) }.toTypedArray())?.also {
-                        if (args.isNotEmpty()) implicitPrototypes.add(it.prototype)
-                    }
+                val mock =
+                    handlers.entries
+                        .firstOrNull {
+                            matchArgs(args, it.key)
+                        }?.value
+                        ?: allHandler
+                        ?: getConstructorMock(args.map { eqOrNull(it) }.toTypedArray())?.also {
+                            if (args.isNotEmpty()) implicitPrototypes.add(it.prototype)
+                        }
+                return mock?.also { it.users++ }
             }
         }
 
@@ -120,7 +132,50 @@ class JvmConstructorMockFactory(
             return true
         }
 
-        fun getRepresentative(args: Array<Matcher<*>>?) = getConstructorMock(args)?.representativeMock
+        fun getRepresentative(args: Array<Matcher<*>>?) =
+            synchronized(handlers) {
+                getConstructorMock(args)?.also { it.users++ }?.representativeMock
+            }
+
+        internal fun constructorCalls(matchers: List<Matcher<*>>?): List<List<Any?>> {
+            val hasConstructorWithoutParameters by lazy { cls.constructors.any { it.javaConstructor?.parameterCount == 0 } }
+            if (matchers?.isEmpty() == true && !hasConstructorWithoutParameters) {
+                throw MockKException(noConstructorWithoutParameters())
+            }
+            return synchronized(handlers) { allHandlers().map { it.prototype } }
+                .flatMap { synchronized(it.constructorCalls) { it.constructorCalls.toList() } }
+                .sortedBy { it.timestamp }
+                .mapNotNull { call ->
+                    // Java calls a generated constructor that passes the default values to the real one
+                    call.args?.ifEmpty { call.delegatedArgs.takeIf { !hasConstructorWithoutParameters }.orEmpty() }
+                }.filter { matchers == null || (matchTypes(it, matchers) && matchArgs(it.toTypedArray(), matchers)) }
+        }
+
+        private fun noConstructorWithoutParameters(): String {
+            val name = cls.toStr()
+            val parameters = (cls.primaryConstructor ?: cls.constructors.first()).parameters
+            val matchers =
+                parameters
+                    .joinToString { "EqMatcher(${it.name ?: if (cls.isInner) "outer" else "..."})" }
+                    .ifEmpty { "EqMatcher(...)" }
+            return "constructedWith<$name>() verifies calls of a constructor without parameters, but $name has none. " +
+                "Pass one matcher for each argument, also for default values: constructedWith<$name>($matchers)"
+        }
+
+        private fun matchTypes(
+            args: List<Any?>,
+            matchers: List<Matcher<*>>,
+        ) = matchers.zip(args).all { (matcher, arg) ->
+            arg == null || matcher !is TypedMatcher || matcher.checkTypeWithParameterType(arg, matcher.argumentType)
+        }
+
+        internal fun releaseRepresentative(representativeMock: Any) {
+            synchronized(handlers) {
+                val mock = allHandlers().firstOrNull { it.representativeMock === representativeMock } ?: return
+                if (--mock.users > 0) return
+                if (mock === allHandler) allHandler = null else handlers.values.remove(mock)
+            }
+        }
 
         private fun getConstructorMock(args: Array<Matcher<*>>?): ConstructorMock? =
             synchronized(handlers) {
@@ -199,6 +254,16 @@ class JvmConstructorMockFactory(
                     mock.representativeStub,
                     mock.recordPrivateCalls,
                 )
+
+            if ((gatewayAccess.callRecorder() as? CommonCallRecorder)?.state?.countsConstructorCalls != false) {
+                // A constructor that calls another one with this(...) ends after it, for the same object
+                val delegatedCall = (gatewayAccess.stubRepository[self] as? ConstructorStub)?.constructorCall?.value as? ConstructorCall
+                val constructorCall = ConstructorCall(args.toList(), delegatedCall?.args.takeIf { args.isEmpty() })
+                delegatedCall?.args = null
+                mock.prototype.constructorCalls.add(constructorCall)
+                stub.constructorCall = InternalPlatform.weakRef(constructorCall)
+                gatewayAccess.stubRepository.notifyConstructorCalled(cls)
+            }
 
             val cancellation =
                 objectProxyMaker.proxy(
@@ -299,6 +364,18 @@ class JvmConstructorMockFactory(
         )
 
     override fun representativeMocks(cls: KClass<*>): List<Any> = getMockVariant(cls)?.representativeMocks() ?: emptyList()
+
+    override fun constructorCalls(
+        cls: KClass<*>,
+        matchers: List<Matcher<*>>?,
+    ): List<List<Any?>> = getMockVariant(cls)?.constructorCalls(matchers) ?: emptyList()
+
+    override fun releasePlaceholder(
+        cls: KClass<*>,
+        placeholder: Any,
+    ) {
+        getMockVariant(cls)?.releaseRepresentative(placeholder)
+    }
 
     override fun clear(
         type: KClass<*>,

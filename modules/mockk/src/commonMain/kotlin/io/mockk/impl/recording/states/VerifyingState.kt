@@ -1,5 +1,6 @@
 package io.mockk.impl.recording.states
 
+import io.mockk.Matcher
 import io.mockk.MockKDsl
 import io.mockk.MockKException
 import io.mockk.MockKGateway
@@ -10,16 +11,54 @@ import io.mockk.Ordering
 import io.mockk.RecordedCall
 import io.mockk.impl.log.Logger
 import io.mockk.impl.recording.CommonCallRecorder
+import io.mockk.impl.recording.ConstructorCallPlaceholder
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.verify.ConstructorAggregateVerifier
+import io.mockk.impl.verify.ConstructorCallVerifier
 import io.mockk.impl.verify.TimeoutVerifier
 import io.mockk.impl.verify.VerificationHelpers
+import kotlin.reflect.KClass
 
 class VerifyingState(
     recorder: CommonCallRecorder,
     val params: VerificationParameters,
 ) : RecordingState(recorder) {
     override val isVerifying: Boolean = true
+
+    private val constructorCallPlaceholders = mutableListOf<ConstructorCallPlaceholder>()
+    private var nEarlierPlaceholders = 0
+
+    // Comparing the matchers of a placeholder can call mocks, these are not calls of the block
+    private var nPlaceholderCalls = 0
+    override var hasOnlyPlaceholderCalls: Boolean = true
+        private set
+
+    override fun <T : Any> constructorCallPlaceholder(
+        cls: KClass<T>,
+        matchers: List<Matcher<*>>,
+        createPlaceholder: () -> T,
+    ): T {
+        val nOtherCalls = nCalls() - nPlaceholderCalls
+        val placeholder =
+            try {
+                createPlaceholder()
+            } finally {
+                nPlaceholderCalls = nCalls() - nOtherCalls
+            }
+        constructorCallPlaceholders.add(ConstructorCallPlaceholder(placeholder, cls, matchers))
+        return placeholder
+    }
+
+    override fun round(
+        round: Int,
+        total: Int,
+    ) {
+        if (nCalls() > nPlaceholderCalls) hasOnlyPlaceholderCalls = false
+        nPlaceholderCalls = 0
+        // The block runs again, so only the placeholders of the last run are verified
+        if (round < total) nEarlierPlaceholders = constructorCallPlaceholders.size
+        super.round(round, total)
+    }
 
     override fun wasNotCalled(list: List<Any>) = addWasNotCalled(list)
 
@@ -35,12 +74,31 @@ class VerifyingState(
                 params.min == 0 &&
                 params.max == 0
 
-        checkMissingCalls(constructorPlaceholders, aggregateConstructorVerification)
+        val constructorCallsToVerify = constructorCallPlaceholders.drop(nEarlierPlaceholders)
+        val constructorCallVerification =
+            recorder.calls.isEmpty() &&
+                constructorPlaceholders.isEmpty() &&
+                constructorCallsToVerify.isNotEmpty() &&
+                params.ordering == Ordering.UNORDERED
+
+        if (!constructorCallVerification) {
+            checkMissingCalls(constructorPlaceholders, aggregateConstructorVerification)
+        }
 
         val timeoutEnd = System.currentTimeMillis() + params.timeout
 
         val verifier =
-            if (aggregateConstructorVerification) {
+            if (constructorCallVerification) {
+                val constructorMockFactory = MockKGateway.implementation().constructorMockFactory
+                constructorCallPlaceholders.forEach { constructorMockFactory.releasePlaceholder(it.cls, it.mock) }
+                timeoutAware(
+                    ConstructorCallVerifier(
+                        constructorMockFactory,
+                        recorder.safeToString,
+                        constructorCallsToVerify,
+                    ),
+                )
+            } else if (aggregateConstructorVerification) {
                 timeoutAware(
                     ConstructorAggregateVerifier(
                         recorder.stubRepo,
@@ -97,6 +155,8 @@ class VerifyingState(
             val placeholderHint =
                 if (constructorPlaceholders.isNotEmpty()) {
                     "\n\nA bare anyConstructed<T>() placeholder can only be verified with exactly = 0."
+                } else if (constructorCallPlaceholders.isNotEmpty()) {
+                    "\n\nA bare constructedWith<T>(...) placeholder can only be verified with verify { ... } or coVerify { ... }."
                 } else {
                     ""
                 }
@@ -108,9 +168,9 @@ class VerifyingState(
      * A verification with timeout waits for late constructions to happen, the same way
      * regular zero-call verifications do.
      */
-    private fun timeoutAware(verifier: ConstructorAggregateVerifier): CallVerifier =
+    private fun timeoutAware(verifier: CallVerifier): CallVerifier =
         if (params.timeout > 0) {
-            TimeoutVerifier(recorder.stubRepo, verifier)
+            TimeoutVerifier(recorder.stubRepo, verifier, constructorCallPlaceholders.map { it.cls })
         } else {
             verifier
         }

@@ -127,6 +127,24 @@ interface MockKGateway {
          */
         fun representativeMocks(cls: KClass<*>): List<Any> = emptyList()
 
+        /**
+         * Returns the arguments of every recorded constructor call of [cls] that [matchers] accept,
+         * in the order of the calls, or of all calls if [matchers] is `null`.
+         */
+        fun constructorCalls(
+            cls: KClass<*>,
+            matchers: List<Matcher<*>>? = null,
+        ): List<List<Any?>> = emptyList()
+
+        /**
+         * Releases the [placeholder] that [mockPlaceholder] returned, so that it does not change
+         * how later objects behave.
+         */
+        fun releasePlaceholder(
+            cls: KClass<*>,
+            placeholder: Any,
+        ) {}
+
         fun clear(
             type: KClass<*>,
             options: ClearOptions,
@@ -327,6 +345,16 @@ interface MockKGateway {
          * recorded on any constructed instance of `T`.
          */
         fun constructorPlaceholder(mock: Any) {}
+
+        /**
+         * Creates and registers the placeholder of `constructedWith<T>(matchers)`. In a verification
+         * block without calls, it stands for the constructor calls themselves.
+         */
+        fun <T : Any> constructorCallPlaceholder(
+            cls: KClass<T>,
+            matchers: List<Matcher<*>>,
+            createPlaceholder: () -> T,
+        ): T = createPlaceholder()
     }
 
     /**

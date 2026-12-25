@@ -139,6 +139,12 @@ class CommonCallRecorder(
         constructorPlaceholders.add(mock)
     }
 
+    override fun <T : Any> constructorCallPlaceholder(
+        cls: KClass<T>,
+        matchers: List<Matcher<*>>,
+        createPlaceholder: () -> T,
+    ): T = state.constructorCallPlaceholder(cls, matchers, createPlaceholder)
+
     override fun hintNextReturnType(
         cls: KClass<*>,
         n: Int,

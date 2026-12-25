@@ -358,6 +358,7 @@ public final class io/mockk/impl/instantiation/JvmConstructorMockFactory : io/mo
 	public fun <init> (Lio/mockk/proxy/MockKConstructorProxyMaker;Lio/mockk/impl/stub/CommonClearer;Lio/mockk/impl/instantiation/AbstractMockFactory;Lio/mockk/proxy/MockKProxyMaker;Lio/mockk/impl/stub/StubGatewayAccess;)V
 	public fun clear (Lkotlin/reflect/KClass;Lio/mockk/MockKGateway$ClearOptions;)V
 	public fun clearAll (Lio/mockk/MockKGateway$ClearOptions;Z)V
+	public fun constructorCalls (Lkotlin/reflect/KClass;Ljava/util/List;)Ljava/util/List;
 	public fun constructorMockk (Lkotlin/reflect/KClass;ZZ)Lkotlin/jvm/functions/Function0;
 	public final fun getClearer ()Lio/mockk/impl/stub/CommonClearer;
 	public final fun getConstructorProxyMaker ()Lio/mockk/proxy/MockKConstructorProxyMaker;
@@ -368,6 +369,7 @@ public final class io/mockk/impl/instantiation/JvmConstructorMockFactory : io/mo
 	public final fun getObjectProxyMaker ()Lio/mockk/proxy/MockKProxyMaker;
 	public final fun isMock (Lkotlin/reflect/KClass;)Z
 	public fun mockPlaceholder (Lkotlin/reflect/KClass;[Lio/mockk/Matcher;)Ljava/lang/Object;
+	public fun releasePlaceholder (Lkotlin/reflect/KClass;Ljava/lang/Object;)V
 	public fun representativeMocks (Lkotlin/reflect/KClass;)Ljava/util/List;
 }
 
@@ -734,6 +736,7 @@ public final class io/mockk/impl/recording/CommonCallRecorder : io/mockk/MockKGa
 	public fun answerOpportunity ()Lio/mockk/MockKGateway$AnswerOpportunity;
 	public fun call (Lio/mockk/Invocation;)Ljava/lang/Object;
 	public fun cancelRecordingSession ()V
+	public fun constructorCallPlaceholder (Lkotlin/reflect/KClass;Ljava/util/List;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public fun constructorPlaceholder (Ljava/lang/Object;)V
 	public fun discardLastCallRound ()V
 	public fun done ()V
@@ -950,6 +953,7 @@ public final class io/mockk/impl/recording/states/VerifyingState : io/mockk/impl
 	public fun <init> (Lio/mockk/impl/recording/CommonCallRecorder;Lio/mockk/MockKGateway$VerificationParameters;)V
 	public final fun getParams ()Lio/mockk/MockKGateway$VerificationParameters;
 	public fun recordingDone ()Lio/mockk/impl/recording/states/CallRecordingState;
+	public fun round (II)V
 	public fun wasNotCalled (Ljava/util/List;)V
 }
 
