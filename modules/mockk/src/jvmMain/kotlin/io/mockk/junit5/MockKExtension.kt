@@ -174,11 +174,8 @@ class MockKExtension :
     }
 
     private fun finish(context: ExtensionContext) {
-        if (!context.keepMocks && !context.requireParallelTesting) {
-            unmockkAll()
-        }
-
         try {
+            // Runs before unmockkAll(), which drops the object, static and constructor mocks.
             if (context.confirmVerification) {
                 confirmVerified()
             }
@@ -189,6 +186,7 @@ class MockKExtension :
         } finally {
             // Clear all mocks after missed verifications or unnecessary stubs. Solves Issue #963.
             if (!context.keepMocks && !context.requireParallelTesting) {
+                unmockkAll()
                 clearAllMocks()
                 // A PER_CLASS enclosing instance and its mocks outlive this test; its own afterAll releases them.
                 if (context.releaseMocks && !context.hasPerClassEnclosingClass) {
