@@ -10,7 +10,8 @@ internal class ConstructorPrototypeStub(
     type: KClass<*>,
     name: String,
     gatewayAccess: StubGatewayAccess,
-) : SpyKStub<Any>(type, name, gatewayAccess, true, MockType.CONSTRUCTOR),
+    recordPrivateCalls: Boolean,
+) : SpyKStub<Any>(type, name, gatewayAccess, recordPrivateCalls, MockType.CONSTRUCTOR),
     MockKGateway.ConstructorMockFactory.Prototype {
     lateinit var receiver: Any
 
