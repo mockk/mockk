@@ -28,11 +28,21 @@ data class EqMatcher<in T : Any>(
                     false
                 } else {
                     val unboxedArg = InternalPlatformDsl.unboxChar(arg).boxedValue
-                    matchesValue(unboxedArg, value)
+                    !isOtherValueClass(arg, unboxedArg) && matchesValue(unboxedArg, value)
                 }
             }
         return if (inverse) !result else result
     }
+
+    /**
+     * Whether [arg] is a value class that the expected value is not made of. A parameter of a supertype
+     * keeps the value class, so `UserId(1)`, `OrderId(1)` and a plain `1` are different arguments
+     * although they wrap the same value.
+     */
+    private fun isOtherValueClass(
+        arg: Any,
+        unboxedArg: Any?,
+    ): Boolean = unboxedArg !== arg && arg::class != valueClass && arg::class !in valueClass.boxedClassChain()
 
     override fun substitute(map: Map<Any, Any>) = copy(valueArg = valueArg.internalSubstitute(map))
 
