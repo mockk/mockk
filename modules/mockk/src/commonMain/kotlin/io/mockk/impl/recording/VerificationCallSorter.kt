@@ -102,40 +102,48 @@ class VerificationCallSorter {
                     slots.addAll(consumedValues(value))
                 }
             }
+            // The per-value cursor of the slots resolved by identity. Slots resolved by
+            // value instead get their own cursor, keyed by the value itself: the identity
+            // of a suspend-passed primitive is meaningless (see below), so two slots of one
+            // negated suspend call holding the same value would never see each other's
+            // limit — the second slot found the closest producer unbounded and matched it
+            // again, leaving the farther producer of the pair demanded as a regular
+            // pattern.
             val slotProducerLimit = mutableMapOf<Ref, Int>()
+            val suspendSlotProducerLimit = mutableMapOf<Any?, Int>()
             for (consumed in slots) {
                 if (consumed == null) {
                     continue
                 }
-                val slotRef = InternalPlatform.ref(consumed)
-                val upperBound = slotProducerLimit[slotRef]
+                // When the negated call is a suspend function, its primitive arguments
+                // reach it re-boxed: inside a suspend block the compiler hands values to
+                // suspend functions through `kotlin.coroutines.jvm.internal.Boxing`, which
+                // allocates a fresh wrapper for every type but Boolean and Byte (#1707).
+                // The re-boxed argument is therefore never identical to the recorded return
+                // value of the call that produced it, and for `Double` and `Float` no JVM
+                // cache hides the difference — `mock.stringOp(mock.doubleOp(1)) wasNot
+                // Called` could not resolve its argument call at all and kept demanding it
+                // as a regular pattern. Such a slot is resolved by value: it is always the
+                // closest preceding call of the same type, so a later unrelated call stays
+                // excluded.
+                val byValue = call.matcher.method.isSuspend && consumed.isBoxedPrimitive()
+                val upperBound =
+                    if (byValue) {
+                        suspendSlotProducerLimit[consumed]
+                    } else {
+                        slotProducerLimit[InternalPlatform.ref(consumed)]
+                    }
                 resultsInCallOrder
                     .lastOrNull {
                         it.first < callIndex &&
                             (upperBound == null || it.first < upperBound) &&
-                            (
-                                it.second === consumed ||
-                                    // When the negated call is a suspend function, its primitive
-                                    // arguments reach it re-boxed: inside a suspend block the
-                                    // compiler hands values to suspend functions through
-                                    // `kotlin.coroutines.jvm.internal.Boxing`, which allocates a
-                                    // fresh wrapper for every type but Boolean and Byte (#1707).
-                                    // The re-boxed argument is therefore never identical to the
-                                    // recorded return value of the call that produced it, and for
-                                    // `Double` and `Float` no JVM cache hides the difference —
-                                    // `mock.stringOp(mock.doubleOp(1)) wasNot Called` could not
-                                    // resolve its argument call at all and kept demanding it as
-                                    // a regular pattern. Accept the producer by value for
-                                    // suspend calls: it is always the closest preceding call of
-                                    // the same type, so a later unrelated call stays excluded.
-                                    (
-                                        call.matcher.method.isSuspend &&
-                                            consumed.isBoxedPrimitive() &&
-                                            consumed == it.second
-                                    )
-                            )
+                            (it.second === consumed || (byValue && consumed == it.second))
                     }?.let {
-                        slotProducerLimit[slotRef] = it.first
+                        if (byValue) {
+                            suspendSlotProducerLimit[consumed] = it.first
+                        } else {
+                            slotProducerLimit[InternalPlatform.ref(consumed)] = it.first
+                        }
                         removeChain(it.third)
                     }
             }
