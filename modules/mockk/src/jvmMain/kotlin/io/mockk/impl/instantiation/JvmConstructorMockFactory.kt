@@ -8,6 +8,8 @@ import io.mockk.MockKException
 import io.mockk.MockKGateway
 import io.mockk.MockKGateway.ConstructorMockFactory
 import io.mockk.NullCheckMatcher
+import io.mockk.TypedMatcher
+import io.mockk.checkTypeWithParameterType
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
 import io.mockk.impl.stub.ClearKind
@@ -112,6 +114,12 @@ class JvmConstructorMockFactory(
             repeat(matchers.size) {
                 val arg = args[it]
                 val matcher = matchers[it] as Matcher<Any>
+                // The constructor called is not known here, so its parameter types are not either
+                if (arg != null && matcher is TypedMatcher &&
+                    !matcher.checkTypeWithParameterType(arg, matcher.argumentType)
+                ) {
+                    return false
+                }
                 if (!matcher.match(arg)) {
                     return false
                 }
