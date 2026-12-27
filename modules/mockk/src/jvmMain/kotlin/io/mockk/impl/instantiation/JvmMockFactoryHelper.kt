@@ -5,13 +5,16 @@ import io.mockk.BackingFieldValueProvider
 import io.mockk.InternalPlatformDsl
 import io.mockk.MethodDescription
 import io.mockk.MockKException
+import io.mockk.core.ValueClassSupport.boxedValue
 import io.mockk.core.ValueClassSupport.innermostBoxedClass
 import io.mockk.core.ValueClassSupport.isBoxedWhenNullable
+import io.mockk.core.ValueClassSupport.maybeBoxValueForMethodReturn
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.stub.StubRepository
 import io.mockk.proxy.MockKInvocationHandler
 import io.mockk.proxy.MockKOriginalCallWithArgs
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -136,15 +139,27 @@ object JvmMockFactoryHelper {
                     property.name,
                     {
                         InternalPlatformDsl.makeAccessible(field)
-                        field.get(self)
+                        val value = field.get(self)
+                        property.getter.javaMethod?.let { getter -> maybeBoxValueForMethodReturn(getter, value) } ?: value
                     },
                     {
                         InternalPlatformDsl.makeAccessible(field)
-                        field.set(self, it)
+                        field.set(self, property.unboxForField(field, it))
                     },
                 )
             }
         }
+
+    /**
+     * The field of a property with a value-class type usually holds the underlying value.
+     */
+    private fun KProperty1<*, *>.unboxForField(
+        field: Field,
+        value: Any?,
+    ): Any? {
+        val type = returnType.jvmErasure
+        return if (value != null && type.java != field.type && type.isInstance(value)) value.boxedValue else value
+    }
 
     private inline fun stdFunctions(
         self: Any,

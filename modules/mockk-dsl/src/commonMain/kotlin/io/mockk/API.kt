@@ -3371,7 +3371,11 @@ class MockKAnswerScope<T, B>(
         get() = valueAny as B
 
     val valueAny: Any?
-        get() = firstArg()
+        get() {
+            // A value class arrives as its underlying value; a matcher such as any<UserId>() knows the class
+            val type = (matcher.args.firstOrNull() as? TypedMatcher)?.argumentType ?: Any::class
+            return boxedArgument(type, 0)
+        }
 
     private val backingFieldValue: BackingFieldValue? by lazy { call.fieldValueProvider() }
 
