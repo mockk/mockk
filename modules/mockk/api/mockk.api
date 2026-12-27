@@ -467,7 +467,7 @@ public final class io/mockk/impl/instantiation/JvmStaticMockFactory$Companion {
 public final class io/mockk/impl/instantiation/RefCounterMap {
 	public fun <init> ()V
 	public final fun decrementRefCnt (Ljava/lang/Object;)Z
-	public final fun getCounter ()Ljava/util/WeakHashMap;
+	public final fun getCounter ()Lio/mockk/impl/WeakMap;
 	public final fun incrementRefCnt (Ljava/lang/Object;)Z
 }
 
