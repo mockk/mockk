@@ -157,7 +157,9 @@ class JvmConstructorMockFactory(
 
         fun dispose() {
             synchronized(handlers) {
-                allHandlers().forEach { it.dispose() }
+                // Also clears the recorded calls and stubs, which confirmVerified() and
+                // checkUnnecessaryStub() would otherwise still report
+                allHandlers().forEach { it.representativeStub.dispose() }
 
                 allHandler = null
                 handlers.clear()

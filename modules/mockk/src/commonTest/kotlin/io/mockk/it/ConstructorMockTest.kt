@@ -4,7 +4,10 @@ import io.mockk.EqMatcher
 import io.mockk.MockKException
 import io.mockk.OfTypeMatcher
 import io.mockk.SameInstanceMatcher
+import io.mockk.checkUnnecessaryStub
+import io.mockk.clearAllMocks
 import io.mockk.clearConstructorMockk
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.excludeRecords
 import io.mockk.mockk
@@ -343,6 +346,21 @@ class ConstructorMockTest {
                 constructedWith<MockCls>(OfTypeMatcher<String>(String::class)).op(any(), any())
             } returns 23
         }
+    }
+
+    @Test
+    fun `unmockkAll drops the calls and stubs of constructor mocks`() {
+        clearAllMocks()
+        mockkConstructor(MockCls::class)
+        every { constructedWith<MockCls>(EqMatcher(6)).op(any(), any()) } returns 1
+        val instance = MockCls(5)
+        instance.op(1, 2)
+
+        unmockkAll()
+
+        confirmVerified()
+        checkUnnecessaryStub()
+        assertEquals(8, instance.op(1, 2))
     }
 
     @Test
