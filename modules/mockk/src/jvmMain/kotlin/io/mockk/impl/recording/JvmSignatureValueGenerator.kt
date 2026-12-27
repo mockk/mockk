@@ -87,6 +87,8 @@ class JvmSignatureValueGenerator(
                             instantiate(it, anyValueGeneratorProvider, instantiator)
                         }
                     } ?: error("Unable to create proxy for sealed class $cls, available subclasses: ${cls.sealedSubclasses}")
+                } else if (cls.java.name in EmptySingletonTypeNames) {
+                    instantiator.instantiate(cls)
                 } else {
                     @Suppress("UNCHECKED_CAST")
                     anyValueGeneratorProvider().anyValue(cls, isNullable = false) {
@@ -182,6 +184,17 @@ class JvmSignatureValueGenerator(
         private const val MAX_NANOS = Long.MAX_VALUE / 2 / NANOS_IN_MILLIS * NANOS_IN_MILLIS - 1
         private const val MAX_MILLIS = Long.MAX_VALUE / 2
         internal const val MAX_NANOS_IN_MILLIS = MAX_NANOS / NANOS_IN_MILLIS
+
+        // JvmAnyValueGenerator returns the shared empty instance for these types. A signature is compared
+        // by reference, so each matcher needs an instance of its own. Matched by name, because Android
+        // has these classes only from API 24 up.
+        private val EmptySingletonTypeNames =
+            setOf(
+                "java.util.Optional",
+                "java.util.OptionalInt",
+                "java.util.OptionalLong",
+                "java.util.OptionalDouble",
+            )
 
         // JVM limit on the number of array dimensions
         private const val MAX_ARRAY_DIMENSIONS = 255
