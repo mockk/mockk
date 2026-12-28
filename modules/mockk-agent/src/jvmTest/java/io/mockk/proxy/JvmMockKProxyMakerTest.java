@@ -9,7 +9,10 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Method;
+import java.security.ProtectionDomain;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -17,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 
+import net.bytebuddy.agent.ByteBuddyAgent;
 import net.bytebuddy.jar.asm.ClassReader;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.ClassWriter;
@@ -473,6 +477,50 @@ public class JvmMockKProxyMakerTest {
 
         assertFalse(executed[0]);
         checkProxyHandlerCalled(1, proxy, "i", 1, 1);
+    }
+
+    interface DefaultParent {
+        default void inherited() {
+            executed[0] = true;
+        }
+    }
+
+    interface AbstractChild extends DefaultParent {
+        void abstractMethod();
+    }
+
+    @Test
+    public void onlyRetransformsInterfacesDeclaringDefaultMethods() {
+        Instrumentation instrumentation = ByteBuddyAgent.getInstrumentation();
+        List<Class<?>> transformed = new ArrayList<>();
+        ClassFileTransformer observer = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(ClassLoader loader, String name, Class<?> type,
+                                    ProtectionDomain domain, byte[] bytes) {
+                if (type != null && (type == DefaultParent.class || type == AbstractChild.class)) {
+                    transformed.add(type);
+                }
+                return null;
+            }
+        };
+
+        instrumentation.addTransformer(observer, true);
+        try {
+            Cancelable<AbstractChild> mock = makeCancelableProxy(AbstractChild.class);
+            try {
+                AbstractChild proxy = mock.get();
+                proxy.inherited();
+                proxy.abstractMethod();
+                assertFalse(executed[0]);
+                assertEquals(2, handler.calls.size());
+                assertTrue(transformed.contains(DefaultParent.class));
+                assertFalse(transformed.contains(AbstractChild.class));
+            } finally {
+                mock.cancel();
+            }
+        } finally {
+            instrumentation.removeTransformer(observer);
+        }
     }
 
     interface InterfaceWithDefault {
