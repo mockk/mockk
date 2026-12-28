@@ -497,6 +497,66 @@ class WasNotCalledTest {
     }
 
     @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithTwoDoubleArgumentCallResults() {
+        coVerify { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithTwoFloatArgumentCallResults() {
+        coVerify { mock.twoFloatSuspendOp(mock.floatSuspendOp(1), mock.floatSuspendOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithTwoIntArgumentCallResults() {
+        coVerify { mock.twoIntSuspendOp(mock.intSuspendOp(1), mock.intSuspendOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithPairArgumentCallResult() {
+        coVerify { mock.pairSuspendOp(mock.doubleSuspendOp(1) to mock.doubleSuspendOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithTwoDoubleArgumentCallResultsInAllVerificationModes() {
+        coVerifyAll { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+        coVerifyAny { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+        coVerifyOrder { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+        coVerifySequence { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnSuspendMethodCallResultWithTwoDoubleArgumentCallResultsStillThrowsAssertionErrorIfMatchingCallHasBeenCalled() {
+        coEvery { mock.twoDoubleSuspendOp(0.0, 0.0) } returns "stubbed"
+
+        runBlocking {
+            mock.twoDoubleSuspendOp(0.0, 0.0)
+
+            val error =
+                assertFailsWith<AssertionError> {
+                    coVerify { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) wasNot Called }
+                }
+            assertTrue(error.message!!.contains("should not be called"), error.message)
+        }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresBothSuspendDoubleArgumentCalls() {
+        assertFailsWith<AssertionError> {
+            coVerify { mock.twoDoubleSuspendOp(mock.doubleSuspendOp(1), mock.doubleSuspendOp(2)) }
+        }
+    }
+
+    @Test
+    fun verifyWithoutWasNotStillRequiresTheSuspendDoubleProducerTheCursorWalksPast() {
+        assertFailsWith<AssertionError> {
+            coVerify {
+                mock.doubleSuspendOp(1)
+                mock.twoDoubleSuspendOp(mock.doubleSuspendOp(2), mock.doubleSuspendOp(3)) wasNot Called
+            }
+        }
+    }
+
+    @Test
     fun wasNotCalledOnMethodCallResultConsumingStatementResult() {
         verify {
             val x = mock.intOp(1)
@@ -872,6 +932,23 @@ class WasNotCalledTest {
         suspend fun stringSuspendOp(a: Double): String = "value:$a"
 
         suspend fun stringSuspendOpF(a: Float): String = "value:$a"
+
+        suspend fun twoDoubleSuspendOp(
+            a: Double,
+            b: Double,
+        ): String = "value:$a,$b"
+
+        suspend fun twoFloatSuspendOp(
+            a: Float,
+            b: Float,
+        ): String = "value:$a,$b"
+
+        suspend fun twoIntSuspendOp(
+            a: Int,
+            b: Int,
+        ): String = "value:$a,$b"
+
+        suspend fun pairSuspendOp(values: Pair<Double, Double>): String = "pair:${values.first},${values.second}"
 
         suspend fun suspendValueClassOp(a: Int): VcInt = VcInt(a)
 
