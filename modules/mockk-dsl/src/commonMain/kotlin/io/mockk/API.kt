@@ -3438,8 +3438,9 @@ object MockKCancellationRegistry {
             newCancellation: MockKCancellation,
         ) {
             val map = mapTl.value
-            map.remove(key)?.invoke()
-            map[key] = newCancellation
+            val registryKey = registryKey(key)
+            map.remove(registryKey)?.invoke()
+            map[registryKey] = newCancellation
         }
 
         fun cancelAll() {
@@ -3449,8 +3450,20 @@ object MockKCancellationRegistry {
         }
 
         fun cancel(key: Any) {
-            mapTl.value.remove(key)?.invoke()
+            mapTl.value.remove(registryKey(key))?.invoke()
         }
+
+        // Mocked objects are told apart by identity: equal objects are separate mocks, and calling
+        // `hashCode` or `equals` of a mocked object would record a call the test never made.
+        private fun registryKey(key: Any): Any = if (key is KClass<*>) key else IdentityKey(key)
+    }
+
+    private class IdentityKey(
+        private val value: Any,
+    ) {
+        override fun equals(other: Any?): Boolean = other is IdentityKey && value === other.value
+
+        override fun hashCode(): Int = InternalPlatformDsl.identityHashCode(value)
     }
 
     private val stack = InternalPlatformDsl.threadLocal { mutableListOf<MockKCancellation>() }

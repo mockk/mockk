@@ -21,10 +21,10 @@ class JvmStaticMockFactory(
     val stubRepository: StubRepository,
     val gatewayAccess: StubGatewayAccess,
 ) : StaticMockFactory {
-    val refCntMap = RefCounterMap<KClass<*>>()
+    val refCntMap = RefCounterMap<Class<*>>()
 
     override fun staticMockk(cls: KClass<*>): () -> Unit {
-        if (refCntMap.incrementRefCnt(cls)) {
+        if (refCntMap.incrementRefCnt(cls.java)) {
             log.debug { "Creating static mockk for ${cls.toStr()}" }
 
             val stub =
@@ -51,7 +51,7 @@ class JvmStaticMockFactory(
         }
 
         return {
-            if (refCntMap.decrementRefCnt(cls)) {
+            if (refCntMap.decrementRefCnt(cls.java)) {
                 val stub = stubRepository[cls.java]
                 stub?.let {
                     log.debug { "Disposing static mockk for $cls" }

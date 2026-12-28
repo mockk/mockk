@@ -1,9 +1,12 @@
 package io.mockk.impl.instantiation
 
-import java.util.WeakHashMap
+import io.mockk.impl.InternalPlatform
 
+/**
+ * Counts references to the very instance passed, without calling its `equals` or `hashCode`.
+ */
 class RefCounterMap<T> {
-    val counter = WeakHashMap<T, Int>()
+    val counter = InternalPlatform.weakMap<T, Int>()
 
     fun incrementRefCnt(cls: T) =
         synchronized(counter) {
