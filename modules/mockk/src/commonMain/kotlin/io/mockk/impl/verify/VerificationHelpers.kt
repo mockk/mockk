@@ -149,10 +149,15 @@ object VerificationHelpers {
     }
 }
 
-internal fun InvocationMatcher.checkSlotCapture(matchedCallCount: Int) {
-    if (matchedCallCount > 1 && args.any { it is CapturingSlotMatcher<*> || it is CapturingNullableSlotMatcher<*> }) {
+internal fun InvocationMatcher.checkSlotCapture(matchedCallCount: Int) = args.checkSlotCapture(matchedCallCount, this)
+
+internal fun List<Matcher<*>>.checkSlotCapture(
+    matchedCallCount: Int,
+    execution: Any,
+) {
+    if (matchedCallCount > 1 && any { it is CapturingSlotMatcher<*> || it is CapturingNullableSlotMatcher<*> }) {
         val msg =
-            "$this execution is being verified more than once and its arguments are being " +
+            "$execution execution is being verified more than once and its arguments are being " +
                 "captured with a slot.\n" +
                 "This will store only the argument of the last invocation in the slot.\n" +
                 "If you want to store all the arguments, use a mutableList to capture arguments."

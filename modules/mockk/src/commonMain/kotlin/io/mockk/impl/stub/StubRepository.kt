@@ -5,6 +5,7 @@ import io.mockk.impl.InternalPlatform
 import io.mockk.impl.MultiNotifier.Session
 import io.mockk.impl.WeakRef
 import io.mockk.impl.log.SafeToString
+import kotlin.reflect.KClass
 
 class StubRepository(
     val safeToString: SafeToString,
@@ -66,8 +67,18 @@ class StubRepository(
         recordCallMultiNotifier.notify(stub)
     }
 
+    internal fun notifyConstructorCalled(cls: KClass<*>) {
+        recordCallMultiNotifier.notify(cls.java)
+    }
+
     fun openRecordCallAwaitSession(
         stubs: List<Stub>,
         timeout: Long,
-    ): Session = recordCallMultiNotifier.openSession(stubs, timeout)
+    ): Session = openRecordCallAwaitSession(stubs, timeout, emptyList())
+
+    internal fun openRecordCallAwaitSession(
+        stubs: List<Stub>,
+        timeout: Long,
+        constructedTypes: List<KClass<*>>,
+    ): Session = recordCallMultiNotifier.openSession(stubs + constructedTypes.map { it.java }, timeout)
 }

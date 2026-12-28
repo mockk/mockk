@@ -706,6 +706,7 @@ public abstract interface class io/mockk/MockKGateway$CallRecorder {
 	public abstract fun answerOpportunity ()Lio/mockk/MockKGateway$AnswerOpportunity;
 	public abstract fun call (Lio/mockk/Invocation;)Ljava/lang/Object;
 	public abstract fun cancelRecordingSession ()V
+	public abstract fun constructorCallPlaceholder (Lkotlin/reflect/KClass;Ljava/util/List;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public abstract fun constructorPlaceholder (Ljava/lang/Object;)V
 	public abstract fun discardLastCallRound ()V
 	public abstract fun done ()V
@@ -726,6 +727,7 @@ public abstract interface class io/mockk/MockKGateway$CallRecorder {
 }
 
 public final class io/mockk/MockKGateway$CallRecorder$DefaultImpls {
+	public static fun constructorCallPlaceholder (Lio/mockk/MockKGateway$CallRecorder;Lkotlin/reflect/KClass;Ljava/util/List;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public static fun constructorPlaceholder (Lio/mockk/MockKGateway$CallRecorder;Ljava/lang/Object;)V
 	public static synthetic fun round$default (Lio/mockk/MockKGateway$CallRecorder;IIILjava/lang/Object;)V
 }
@@ -774,13 +776,18 @@ public final class io/mockk/MockKGateway$Companion {
 public abstract interface class io/mockk/MockKGateway$ConstructorMockFactory {
 	public abstract fun clear (Lkotlin/reflect/KClass;Lio/mockk/MockKGateway$ClearOptions;)V
 	public abstract fun clearAll (Lio/mockk/MockKGateway$ClearOptions;Z)V
+	public abstract fun constructorCalls (Lkotlin/reflect/KClass;Ljava/util/List;)Ljava/util/List;
 	public abstract fun constructorMockk (Lkotlin/reflect/KClass;ZZ)Lkotlin/jvm/functions/Function0;
 	public abstract fun mockPlaceholder (Lkotlin/reflect/KClass;[Lio/mockk/Matcher;)Ljava/lang/Object;
+	public abstract fun releasePlaceholder (Lkotlin/reflect/KClass;Ljava/lang/Object;)V
 	public abstract fun representativeMocks (Lkotlin/reflect/KClass;)Ljava/util/List;
 }
 
 public final class io/mockk/MockKGateway$ConstructorMockFactory$DefaultImpls {
+	public static fun constructorCalls (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun constructorCalls$default (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
 	public static synthetic fun mockPlaceholder$default (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;[Lio/mockk/Matcher;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun releasePlaceholder (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;Ljava/lang/Object;)V
 	public static fun representativeMocks (Lio/mockk/MockKGateway$ConstructorMockFactory;Lkotlin/reflect/KClass;)Ljava/util/List;
 }
 

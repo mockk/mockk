@@ -37,6 +37,15 @@ abstract class CallRecordingState(
 
     open fun wasNotCalled(list: List<Any>): Unit = cancelAndThrowBadRecordingState()
 
+    /** Whether an object that is constructed now belongs to the test or the tested code. */
+    internal open val countsConstructorCalls: Boolean = false
+
+    internal open fun <T : Any> constructorCallPlaceholder(
+        cls: KClass<T>,
+        matchers: List<Matcher<*>>,
+        createPlaceholder: () -> T,
+    ): T = createPlaceholder()
+
     open fun discardLastCallRound(): Unit = cancelAndThrowBadRecordingState()
 
     open fun isLastCallReturnsNothing(): Boolean = cancelAndThrowBadRecordingState()

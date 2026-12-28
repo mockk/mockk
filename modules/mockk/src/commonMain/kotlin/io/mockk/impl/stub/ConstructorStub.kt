@@ -8,6 +8,7 @@ import io.mockk.MethodDescription
 import io.mockk.MockKGateway
 import io.mockk.MockKGateway.ExclusionParameters
 import io.mockk.impl.InternalPlatform
+import io.mockk.impl.WeakRef
 import io.mockk.internalSubstitute
 import kotlin.reflect.KClass
 
@@ -18,6 +19,9 @@ class ConstructorStub(
     val recordPrivateCalls: Boolean,
 ) : Stub {
     private val records = (stub as? ConstructorPrototypeStub)?.instanceRecords ?: stub
+
+    // Weak, because clearing the recorded calls must release the arguments
+    internal var constructorCall: WeakRef? = null
     private val represent = identityMapOf(mock to representativeMock)
     private val revertRepresentation = identityMapOf(representativeMock to mock)
 

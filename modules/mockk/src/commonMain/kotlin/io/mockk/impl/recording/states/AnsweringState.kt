@@ -15,6 +15,8 @@ open class AnsweringState(
 ) : CallRecordingState(recorder) {
     open val log = recorder.safeToString(Logger<AnsweringState>())
 
+    override val countsConstructorCalls: Boolean = true
+
     override fun call(invocation: Invocation): Any? {
         val stub = recorder.stubRepo.stubFor(invocation.self)
         if (invocation.method.isEquals() && EqMatcher.isComparingArguments) {

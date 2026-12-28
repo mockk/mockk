@@ -7,11 +7,15 @@ import io.mockk.Ordering
 import io.mockk.RecordedCall
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.stub.StubRepository
+import kotlin.reflect.KClass
 
-class TimeoutVerifier(
+class TimeoutVerifier internal constructor(
     val stubRepo: StubRepository,
     val verifierChain: CallVerifier,
+    private val constructedTypes: List<KClass<*>>,
 ) : CallVerifier {
+    constructor(stubRepo: StubRepository, verifierChain: CallVerifier) : this(stubRepo, verifierChain, emptyList())
+
     override fun verify(
         verificationSequence: List<RecordedCall>,
         params: VerificationParameters,
@@ -25,7 +29,7 @@ class TimeoutVerifier(
 
         val stubs = verificationSequence.allStubs(stubRepo)
 
-        val session = stubRepo.openRecordCallAwaitSession(stubs, params.timeout)
+        val session = stubRepo.openRecordCallAwaitSession(stubs, params.timeout, constructedTypes)
         try {
             while (true) {
                 val result = verifierChain.verify(verificationSequence, params)

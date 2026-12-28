@@ -173,7 +173,15 @@ abstract class RecordingState(
 
     internal open val isVerifying: Boolean = false
 
+    /** Whether all recorded calls were made while `constructedWith` compared its matchers. */
+    internal open val hasOnlyPlaceholderCalls: Boolean = false
+
     fun mockPermanently() {
+        if (hasOnlyPlaceholderCalls) {
+            recorder.calls.clear()
+            return
+        }
+
         val mocker = recorder.factories.permanentMocker()
 
         val resultCalls = if (isVerifying) mocker.mockForVerification(recorder.calls) else mocker.mock(recorder.calls)
