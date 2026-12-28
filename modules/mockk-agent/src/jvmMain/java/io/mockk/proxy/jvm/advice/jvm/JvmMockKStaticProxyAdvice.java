@@ -41,13 +41,14 @@ public class JvmMockKStaticProxyAdvice extends BaseAdvice {
     @OnMethodEnter(skipOn = OnNonDefaultValue.class)
     private static Callable<?> enterStatic(@ProxyAdviceId long id,
                                            @Origin final Method method,
+                                           @Origin("#r") final String returnTypeName,
                                            @AllArguments final Object[] arguments) throws Throwable {
         Object self = method.getDeclaringClass();
         JvmMockKDispatcher dispatcher = JvmMockKDispatcher.get(id, self);
         if (dispatcher == null) {
             return null;
         }
-        return dispatcher.handler(self, method, arguments);
+        return dispatcher.handler(self, JvmMockKDispatcher.exactMethod(method, returnTypeName), arguments);
     }
 
     @OnMethodExit

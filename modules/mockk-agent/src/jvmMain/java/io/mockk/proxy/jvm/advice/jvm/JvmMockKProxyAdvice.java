@@ -23,6 +23,7 @@ public class JvmMockKProxyAdvice extends BaseAdvice {
             @ProxyAdviceId long id,
             @This Object self,
             @Origin final Method method,
+            @Origin("#r") final String returnTypeName,
             @AllArguments final Object[] arguments
     ) throws Throwable {
 
@@ -44,7 +45,7 @@ public class JvmMockKProxyAdvice extends BaseAdvice {
             return null;
         }
 
-        return dispatcher.handler(self, method, arguments);
+        return dispatcher.handler(self, JvmMockKDispatcher.exactMethod(method, returnTypeName), arguments);
     }
 
     @OnMethodExit
