@@ -127,11 +127,16 @@ abstract class RecordingState(
         return closest?.methodName == STATIC_INITIALIZER
     }
 
+    /**
+     * A generic call that returns a number, such as `get(): T` of a `Repo<Int>`, is recorded with a
+     * temporary mock of [Number], which is then unboxed. The same call on another number, such as
+     * `BigDecimal.toInt()`, belongs to the block.
+     */
     private fun callIsNumberUnboxing(call: RecordedCall): Boolean {
         val matcher = call.matcher
-        return matcher.self is Number &&
-            matcher.method.name.endsWith("Value") &&
-            matcher.method.paramTypes.isEmpty()
+        return matcher.method.name.endsWith("Value") &&
+            matcher.method.paramTypes.isEmpty() &&
+            recorder.calls.any { it.retType == Number::class && it.retValue === matcher.self }
     }
 
     /**
