@@ -1,6 +1,8 @@
 package io.mockk.it
 
+import io.mockk.MockKException
 import io.mockk.Runs
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.just
 import io.mockk.justRun
@@ -10,6 +12,7 @@ import io.mockk.verify
 import io.mockk.verifySequence
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @Suppress("UNUSED_PARAMETER")
 class PrivateFunctionsTest {
@@ -106,6 +109,79 @@ class PrivateFunctionsTest {
         justRun { mock invokeNoArgs "myPrivateMethod" }
 
         mock.myPublicMethod()
+    }
+
+    @Test
+    fun stubsThePrivateOverloadOfTheArgumentType() {
+        val mock = spyk<OverloadsCls>(recordPrivateCalls = true)
+        every { mock["log"](any<String>()) } returns "stubbed"
+        every { mock["save"](any<List<Int>>(), any<String>()) } returns "stubbed"
+
+        assertEquals("stubbed", mock.logString("a"))
+        assertEquals("any 1", mock.logAny(1))
+        assertEquals("stubbed", mock.saveList(listOf(1), "a"))
+    }
+
+    @Test
+    fun stubsThePrivateOverloadWithTheWiderType() {
+        val mock = spyk<OverloadsCls>(recordPrivateCalls = true)
+        every { mock["log"](any<Any>()) } returns "stubbed"
+
+        assertEquals("stubbed", mock.logAny("a"))
+        assertEquals("string a", mock.logString("a"))
+    }
+
+    @Test
+    fun verifiesThePrivateOverloadOfTheArgumentType() {
+        val mock = spyk<OverloadsCls>(recordPrivateCalls = true)
+
+        mock.logString("a")
+
+        verify(exactly = 1) { mock["log"]("a") }
+        assertFailsWith<AssertionError> {
+            verify(exactly = 0) { mock["log"]("a") }
+        }
+    }
+
+    @Test
+    fun verifyFailsForPrivateCallsThatAreNotRecorded() {
+        val mock = spyk<OverloadsCls>()
+
+        mock.logString("a")
+
+        assertFailsWith<MockKException> {
+            verify(exactly = 0) { mock["log"]("a") }
+        }
+        assertFailsWith<MockKException> {
+            verify { mock["log"]("a") }
+        }
+        verify { mock.logString("a") }
+        confirmVerified(mock)
+    }
+
+    class OverloadsCls {
+        fun logString(message: String) = log(message)
+
+        fun logAny(message: Any) = log(message)
+
+        fun saveList(
+            items: List<Int>,
+            name: String,
+        ) = save(items, name)
+
+        private fun log(message: Any) = "any $message"
+
+        private fun log(message: String) = "string $message"
+
+        private fun save(
+            items: Collection<Int>,
+            name: Any,
+        ) = "collection"
+
+        private fun save(
+            items: List<Int>,
+            name: String,
+        ) = "list"
     }
 
     class PrivateNoReturnCls {

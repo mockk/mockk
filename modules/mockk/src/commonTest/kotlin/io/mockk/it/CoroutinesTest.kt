@@ -59,6 +59,24 @@ class CoroutinesTest {
         }
     }
 
+    @Test
+    fun lastArgOfSuspendFunctionIsItsLastDeclaredArgument() {
+        coEvery { mock.coOtherOp(any(), any()) } answers { lastArg<Int>() * 10 }
+
+        InternalPlatformDsl.runCoroutine {
+            assertEquals(20, mock.coOtherOp(1, 2))
+        }
+    }
+
+    @Test
+    fun lastArgOfSuspendFunctionInCoAnswers() {
+        coEvery { mock.coOtherOp(any(), any()) } coAnswers { lastArg<Int>() * 10 }
+
+        InternalPlatformDsl.runCoroutine {
+            assertEquals(20, mock.coOtherOp(1, 2))
+        }
+    }
+
     /**
      * See issue #48
      */

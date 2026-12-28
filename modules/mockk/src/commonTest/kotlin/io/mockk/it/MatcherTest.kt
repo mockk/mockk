@@ -253,6 +253,21 @@ class MatcherTest {
     }
 
     @Test
+    fun `and, or and not combine matchers of a data class argument`() {
+        every { mock.order(not(match { it.name.length < 5 })) } returns 3
+        every { mock.order(or(match { it.name == "a" }, match { it.name == "b" })) } returns 1
+        every { mock.order(and(match { it.name.startsWith("c") }, match { it.name.endsWith("d") })) } returns 2
+
+        assertEquals(1, mock.order(Order("a")))
+        assertEquals(1, mock.order(Order("b")))
+        assertEquals(2, mock.order(Order("cd")))
+        assertEquals(3, mock.order(Order("abcdef")))
+
+        verify(exactly = 2) { mock.order(or(match { it.name == "a" }, match { it.name == "b" })) }
+        verify(exactly = 1) { mock.order(not(match { it.name != "cd" })) }
+    }
+
+    @Test
     fun capture() {
         val v = slot<Int>()
         every { mock.op(1, and(capture(v), more(20))) } answers { v.captured }
@@ -373,6 +388,8 @@ class MatcherTest {
             } else {
                 0
             }
+
+        fun order(order: Order): Int = order.name.length
     }
 
     open class B

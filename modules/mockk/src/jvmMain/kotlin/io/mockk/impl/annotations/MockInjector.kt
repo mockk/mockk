@@ -111,9 +111,9 @@ class MockInjector(
 
         return mockHolder::class
             .allMemberProperties()
-            .firstOrNull {
-                isMatchingType(it, type)
-            }?.getAnyIfLateNull(mockHolder)
+            .asSequence()
+            .filter { isMatchingType(it, type) }
+            .firstNotNullOfOrNull { it.getAnyIfLateNull(mockHolder) }
     }
 
     private fun isMatchingType(

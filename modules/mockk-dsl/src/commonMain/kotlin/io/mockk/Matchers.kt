@@ -28,11 +28,21 @@ data class EqMatcher<in T : Any>(
                     false
                 } else {
                     val unboxedArg = InternalPlatformDsl.unboxChar(arg).boxedValue
-                    matchesValue(unboxedArg, value)
+                    !isOtherValueClass(arg, unboxedArg) && matchesValue(unboxedArg, value)
                 }
             }
         return if (inverse) !result else result
     }
+
+    /**
+     * Whether [arg] is a value class that the expected value is not made of. A parameter of a supertype
+     * keeps the value class, so `UserId(1)`, `OrderId(1)` and a plain `1` are different arguments
+     * although they wrap the same value.
+     */
+    private fun isOtherValueClass(
+        arg: Any,
+        unboxedArg: Any?,
+    ): Boolean = unboxedArg !== arg && arg::class != valueClass && arg::class !in valueClass.boxedClassChain()
 
     override fun substitute(map: Map<Any, Any>) = copy(valueArg = valueArg.internalSubstitute(map))
 
@@ -346,6 +356,10 @@ data class AndOrMatcher<T : Any>(
         captureSubMatchers(arg)
     }
 
+    override fun equals(other: Any?): Boolean = this === other || (other is AndOrMatcher<*> && and == other.and && hasSameOperands(other))
+
+    override fun hashCode(): Int = 31 * and.hashCode() + operandsHashCode()
+
     override fun toString(): String {
         val sm = subMatchers
         val op = if (and) "and" else "or"
@@ -384,6 +398,10 @@ data class NotMatcher<T : Any>(
     override fun capture(arg: Any?) {
         captureSubMatchers(arg)
     }
+
+    override fun equals(other: Any?): Boolean = this === other || (other is NotMatcher<*> && hasSameOperands(other))
+
+    override fun hashCode(): Int = operandsHashCode()
 
     override fun toString(): String {
         val sm = subMatchers
@@ -633,6 +651,27 @@ private fun Any.acceptsOperandType(arg: Any?): Boolean =
     arg == null || this !is TypedMatcher || checkTypeWithParameterType(arg, argumentType)
 
 private fun <T> Matcher<T>.matchOperand(arg: T?): Boolean = acceptsOperandType(arg) && match(arg)
+
+/**
+ * Compares the operands of two composite matchers by their matchers.
+ * An operand value is what the operand matcher returned while the call was recorded. For a matcher
+ * such as `match { }` that is a placeholder instance created without running a constructor, so its
+ * own `equals` and `hashCode` cannot be relied on, and may throw.
+ */
+private fun CompositeMatcher<*>.hasSameOperands(other: CompositeMatcher<*>): Boolean {
+    val matchers = subMatchers
+    val otherMatchers = other.subMatchers
+    if (matchers != null && otherMatchers != null) {
+        return matchers == otherMatchers
+    }
+    val values = operandValues
+    val otherValues = other.operandValues
+    return matchers == null && otherMatchers == null &&
+        values.size == otherValues.size &&
+        values.indices.all { values[it] === otherValues[it] }
+}
+
+private fun CompositeMatcher<*>.operandsHashCode(): Int = subMatchers?.hashCode() ?: 0
 
 fun CompositeMatcher<*>.captureSubMatchers(arg: Any?) {
     subMatchers?.let {

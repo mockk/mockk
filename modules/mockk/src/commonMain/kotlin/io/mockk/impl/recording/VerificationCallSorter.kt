@@ -1,9 +1,15 @@
 package io.mockk.impl.recording
 
+import io.mockk.ArrayMatcher
 import io.mockk.EqMatcher
+import io.mockk.Matcher
 import io.mockk.RecordedCall
+import io.mockk.VarargMatcher
 import io.mockk.core.ValueClassSupport.boxedValue
 import io.mockk.impl.InternalPlatform
+import io.mockk.impl.Ref
+
+private const val CONTAINER_MAX_DEPTH = 8
 
 class VerificationCallSorter {
     /**
@@ -48,7 +54,13 @@ class VerificationCallSorter {
                 .filter { it.second != null }
 
         fun removeChain(call: RecordedCall) {
-            callSet.remove(InternalPlatform.ref(call))
+            // A call can be reached twice (a marker's own chain and a later marker's
+            // argument walk pointing at the same call). The first removal already carried
+            // out its subtree walk, so the second one has nothing left to do; skipping it
+            // also keeps the argument walk below finite on chains that converge.
+            if (!callSet.remove(InternalPlatform.ref(call))) {
+                return
+            }
 
             val selfChain = call.selfChain
             if (selfChain != null) {
@@ -60,18 +72,49 @@ class VerificationCallSorter {
             // `mock.stringOp(mock.intOp(1)) wasNot Called` asserts the whole expression
             // never happened, and if it never happened its argument call never happened
             // either. This is the same second-class treatment argument calls get among the
-            // leading calls of `verifyAny`.
+            // leading calls of `verifyAny`. The produced values can also sit inside a
+            // container argument — `mock.stringOp(listOf(mock.intOp(1))) wasNot Called`
+            // builds its argument around the produced value — so the walk follows the
+            // elements of the container the same way the substitution walk
+            // (SubstitutionProbe) does when it replaces the temporaries inside arguments.
             val callIndex = calls.indexOfFirst { it === call }
             if (callIndex < 0) {
                 return
             }
+            // The consumed slots of one negated call, in evaluation order: one entry per
+            // argument value and per element inside it. A slot is resolved to the closest
+            // preceding call that returned that value. The same recorded value can fill
+            // several slots — the recorder fabricates one shared "any value" per type, so
+            // `mock.pairOp(mock.intOp(1) to mock.intOp(2))` builds its pair around the same
+            // fabricated instance twice — and each slot was handed that instance by the
+            // call that produced it for the slot: the producers of consecutive slots of one
+            // value follow each other backwards through the call list, so every next slot
+            // of a value resolves strictly before the producer its previous slot took.
+            val slots = mutableListOf<Any?>()
             for (arg in call.matcher.args) {
-                val value = (arg as? EqMatcher<*>)?.value ?: continue
+                // A vararg argument is matched by a composite matcher of per-element
+                // matchers, so a value the block built inside a vararg element — a list
+                // passed as one vararg element — sits one level down the matcher tree. The
+                // leaves that hold concrete values are equality matchers; composite
+                // matchers are followed into, and the plain value walk applies to each
+                // leaf value.
+                for (value in eqMatcherValues(arg)) {
+                    slots.addAll(consumedValues(value))
+                }
+            }
+            val slotProducerLimit = mutableMapOf<Ref, Int>()
+            for (consumed in slots) {
+                if (consumed == null) {
+                    continue
+                }
+                val slotRef = InternalPlatform.ref(consumed)
+                val upperBound = slotProducerLimit[slotRef]
                 resultsInCallOrder
                     .lastOrNull {
                         it.first < callIndex &&
+                            (upperBound == null || it.first < upperBound) &&
                             (
-                                it.second === value ||
+                                it.second === consumed ||
                                     // When the negated call is a suspend function, its primitive
                                     // arguments reach it re-boxed: inside a suspend block the
                                     // compiler hands values to suspend functions through
@@ -87,11 +130,14 @@ class VerificationCallSorter {
                                     // the same type, so a later unrelated call stays excluded.
                                     (
                                         call.matcher.method.isSuspend &&
-                                            value.isBoxedPrimitive() &&
-                                            value == it.second
+                                            consumed.isBoxedPrimitive() &&
+                                            consumed == it.second
                                     )
                             )
-                    }?.let { removeChain(it.third) }
+                    }?.let {
+                        slotProducerLimit[slotRef] = it.first
+                        removeChain(it.third)
+                    }
             }
         }
 
@@ -169,6 +215,72 @@ class VerificationCallSorter {
             is Boolean, is Byte, is Short, is Int, is Long, is Float, is Double, is Char -> true
             else -> false
         }
+
+    /**
+     * The concrete values an argument matcher consumes by equality: its own value, or the
+     * values of the per-element equality matchers a composite matcher is built from.
+     * Composite matchers are how the recorder matches vararg and array arguments, so a
+     * value inside one of their elements is only reachable through this walk.
+     */
+    private fun eqMatcherValues(
+        matcher: Matcher<*>,
+        into: MutableList<Any?> = mutableListOf(),
+    ): List<Any?> {
+        when (matcher) {
+            is EqMatcher<*> -> into.add(matcher.value)
+            is ArrayMatcher<*> -> matcher.matchers.forEach { eqMatcherValues(it, into) }
+            is VarargMatcher<*> -> (matcher.prefix + matcher.postfix).forEach { eqMatcherValues(it, into) }
+        }
+        return into
+    }
+
+    /**
+     * The values an argument value consumes: the value itself, plus — when it is a
+     * container — every element inside it, so a call producing an element is recognized
+     * the same way a call producing a whole argument is. The covered container types and
+     * the depth limit are the substitution walk's (SubstitutionProbe /
+     * `internalSubstitute`): collections, maps (keys and values), reference arrays and
+     * `Pair`/`Triple`, eight levels deep, so a cyclic value cannot loop the walk.
+     * Primitive arrays are not followed — their elements are primitives, which are never
+     * temporaries or recorded results a container could have swallowed by reference.
+     */
+    private fun consumedValues(value: Any?): List<Any?> {
+        val consumed = mutableListOf<Any?>()
+
+        fun walk(
+            element: Any?,
+            depth: Int,
+        ) {
+            if (element == null || depth == 0) {
+                return
+            }
+            consumed.add(element)
+            val nextDepth = depth - 1
+            when (element) {
+                is List<*> -> element.forEach { walk(it, nextDepth) }
+                is Set<*> -> element.forEach { walk(it, nextDepth) }
+                is Map<*, *> ->
+                    element.forEach { (key, entry) ->
+                        walk(key, nextDepth)
+                        walk(entry, nextDepth)
+                    }
+                is Collection<*> -> element.forEach { walk(it, nextDepth) }
+                is Pair<*, *> -> {
+                    walk(element.first, nextDepth)
+                    walk(element.second, nextDepth)
+                }
+                is Triple<*, *, *> -> {
+                    walk(element.first, nextDepth)
+                    walk(element.second, nextDepth)
+                    walk(element.third, nextDepth)
+                }
+                is Array<*> -> element.forEach { walk(it, nextDepth) }
+            }
+        }
+
+        walk(value, CONTAINER_MAX_DEPTH)
+        return consumed
+    }
 
     /**
      * True when [this] is an instance of a `value class`: unboxing it yields another object,

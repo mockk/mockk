@@ -60,7 +60,7 @@ class JvmConstructorMockFactory(
             log.trace { "Creating constructor representation mock for ${cls.toStr()}" }
         }
 
-        internal val prototype = ConstructorPrototypeStub(cls, name, gatewayAccess)
+        internal val prototype = ConstructorPrototypeStub(cls, name, gatewayAccess, recordPrivateCalls)
         val representativeStub: SpyKStub<Any> = prototype
         val representativeMock = mockFactory.newProxy(cls, arrayOf(), representativeStub)
 
@@ -124,6 +124,12 @@ class JvmConstructorMockFactory(
             repeat(matchers.size) {
                 val arg = args[it]
                 val matcher = matchers[it] as Matcher<Any>
+                // The constructor called is not known here, so its parameter types are not either
+                if (arg != null && matcher is TypedMatcher &&
+                    !matcher.checkTypeWithParameterType(arg, matcher.argumentType)
+                ) {
+                    return false
+                }
                 if (!matcher.match(arg)) {
                     return false
                 }
@@ -148,7 +154,7 @@ class JvmConstructorMockFactory(
                 .mapNotNull { call ->
                     // Java calls a generated constructor that passes the default values to the real one
                     call.args?.ifEmpty { call.delegatedArgs.takeIf { !hasConstructorWithoutParameters }.orEmpty() }
-                }.filter { matchers == null || (matchTypes(it, matchers) && matchArgs(it.toTypedArray(), matchers)) }
+                }.filter { matchers == null || matchArgs(it.toTypedArray(), matchers) }
         }
 
         private fun noConstructorWithoutParameters(): String {
@@ -160,13 +166,6 @@ class JvmConstructorMockFactory(
                     .ifEmpty { "EqMatcher(...)" }
             return "constructedWith<$name>() verifies calls of a constructor without parameters, but $name has none. " +
                 "Pass one matcher for each argument, also for default values: constructedWith<$name>($matchers)"
-        }
-
-        private fun matchTypes(
-            args: List<Any?>,
-            matchers: List<Matcher<*>>,
-        ) = matchers.zip(args).all { (matcher, arg) ->
-            arg == null || matcher !is TypedMatcher || matcher.checkTypeWithParameterType(arg, matcher.argumentType)
         }
 
         internal fun releaseRepresentative(representativeMock: Any) {

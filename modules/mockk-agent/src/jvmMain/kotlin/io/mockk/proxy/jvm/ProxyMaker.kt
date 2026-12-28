@@ -105,12 +105,15 @@ internal class ProxyMaker(
             }
         }
 
-    private fun <T : Any> inline(clazz: Class<T>): () -> Unit {
-        // A hidden class cannot be retransformed by the agent (JEP 371); requesting its
-        // transformation would only produce a "non instrumentable" warning on every mock.
-        val superclasses = getAllSuperclasses(clazz).filterNot { HiddenClasses.isHidden(it) }.toSet()
-
-        return if (inliner != null) {
+    private fun <T : Any> inline(clazz: Class<T>): () -> Unit =
+        if (inliner != null) {
+            // Traverse the whole hierarchy first. An abstract interface can inherit a
+            // default method from a parent that still needs to be transformed.
+            // Hidden classes cannot be retransformed (JEP 371).
+            val superclasses =
+                getAllSuperclasses(clazz).filterTo(mutableSetOf()) {
+                    !HiddenClasses.isHidden(it) && (!it.isInterface || declaresDefaultMethod.get(it))
+                }
             val transformRequest = TransformationRequest(superclasses, SIMPLE)
 
             inliner.execute(transformRequest)
@@ -121,7 +124,6 @@ internal class ProxyMaker(
 
             { /* No-op */ }
         }
-    }
 
     private fun <T : Any> findActualClassToBeProxied(clazz: Class<T>): Class<T> {
         if (!isSealed(clazz)) {
@@ -278,6 +280,20 @@ internal class ProxyMaker(
                 clazz.declaredMethods
             } else {
                 gatherAllMethods(clazz.superclass) + clazz.declaredMethods
+            }
+
+        private val declaresDefaultMethod =
+            object : ClassValue<Boolean>() {
+                override fun computeValue(type: Class<*>): Boolean =
+                    try {
+                        type.declaredMethods.any { it.isDefault }
+                    } catch (_: LinkageError) {
+                        // An optional type in a method signature may be missing. Keep the
+                        // previous transformation behavior if we cannot inspect the methods.
+                        true
+                    } catch (_: SecurityException) {
+                        true
+                    }
             }
 
         private fun getAllSuperclasses(cls: Class<*>): Set<Class<*>> {

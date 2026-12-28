@@ -1,6 +1,9 @@
 package io.mockk.it
 
+import io.mockk.AnyTypedMatcher
+import io.mockk.ComparingMatcher
 import io.mockk.EqMatcher
+import io.mockk.FunctionMatcher
 import io.mockk.MockKException
 import io.mockk.OfTypeMatcher
 import io.mockk.SameInstanceMatcher
@@ -31,6 +34,17 @@ class ConstructorMockTest {
         private val tokenProvider: TokenProvider,
     ) {
         fun op() = "$action:${tokenProvider.token()}"
+    }
+
+    @JvmInline
+    value class Amount(
+        val value: Int,
+    )
+
+    class MockClsWithValueArg(
+        private val amount: Amount,
+    ) {
+        fun op() = amount.value
     }
 
     data class MockCls(
@@ -245,6 +259,54 @@ class ConstructorMockTest {
 
         verify {
             constructedWith<MockCls>(EqMatcher(6)).op(1, 2)
+        }
+    }
+
+    @Test
+    fun `constructedWith function matcher ignores constructors with another argument type`() {
+        mockkConstructor(MockCls::class) {
+            every {
+                constructedWith<MockCls>(FunctionMatcher<Int>({ it > 5 }, Int::class)).op(1, 2)
+            } returns 35
+
+            assertEquals(35, MockCls(6).op(1, 2))
+            assertEquals(8, MockCls(5).op(1, 2))
+            assertEquals(9, MockCls("6").op(1, 2))
+        }
+    }
+
+    @Test
+    fun `constructedWith comparing matcher ignores constructors with another argument type`() {
+        mockkConstructor(MockCls::class) {
+            every {
+                constructedWith<MockCls>(ComparingMatcher(5, 1, Int::class)).op(1, 2)
+            } returns 35
+
+            assertEquals(35, MockCls(6).op(1, 2))
+            assertEquals(9, MockCls("6").op(1, 2))
+        }
+    }
+
+    @Test
+    fun `constructedWith typed any matcher selects the constructor by argument type`() {
+        mockkConstructor(MockCls::class) {
+            every { constructedWith<MockCls>(AnyTypedMatcher(Int::class)).op(1, 2) } returns 35
+            every { constructedWith<MockCls>(AnyTypedMatcher(String::class)).op(1, 2) } returns 23
+
+            assertEquals(35, MockCls(5).op(1, 2))
+            assertEquals(23, MockCls("5").op(1, 2))
+        }
+    }
+
+    @Test
+    fun `constructedWith typed matchers accept value class arguments`() {
+        mockkConstructor(MockClsWithValueArg::class) {
+            every {
+                constructedWith<MockClsWithValueArg>(FunctionMatcher<Amount>({ it.value > 5 }, Amount::class)).op()
+            } returns 35
+
+            assertEquals(35, MockClsWithValueArg(Amount(6)).op())
+            assertEquals(5, MockClsWithValueArg(Amount(5)).op())
         }
     }
 

@@ -4,6 +4,7 @@ import io.mockk.Invocation
 import io.mockk.MockKGateway
 import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.SafeToString
+import io.mockk.impl.stub.ConstructorStub
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.stub.StubRepository
 import io.mockk.impl.verify.VerificationReportFormatter
@@ -17,7 +18,10 @@ class CommonVerificationAcknowledger(
     }
 
     override fun acknowledgeVerified() {
-        stubRepo.allStubs.forEach { acknowledgeVerificationHelper(it) }
+        stubRepo.allStubs
+            // Shows copies of the calls recorded by its constructor mock, which is checked itself.
+            .filter { it !is ConstructorStub }
+            .forEach { acknowledgeVerificationHelper(it) }
     }
 
     override fun acknowledgeVerified(mock: Any) {
