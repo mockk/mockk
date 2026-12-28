@@ -6,6 +6,8 @@ import io.mockk.spyk
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * `fieldValue` and `value` for properties with a value-class type.
@@ -31,6 +33,23 @@ class ValueClassBackingFieldTest {
 
     interface Counter {
         var count: Count
+    }
+
+    // The functions read the backing fields without calling the getters
+    @Suppress("unused")
+    class Request(
+        val name: Name,
+        val count: Count,
+        val optionalName: Name?,
+        val optionalCount: Count?,
+        val timeout: Duration,
+        val result: Result<Int>,
+        val isRetry: Count,
+        val any: Any,
+        internal val host: String,
+        internal val internalName: Name,
+    ) {
+        fun values() = listOf(name, count, optionalName, optionalCount, timeout, result, isRetry, any, host, internalName)
     }
 
     private val spy = spyk(Settings())
@@ -92,5 +111,42 @@ class ValueClassBackingFieldTest {
         counter.count = Count(2)
 
         assertEquals(listOf(Count(2)), values)
+    }
+
+    @Test
+    fun `a stubbed value class or internal property is seen when the backing field is read directly`() {
+        val request = mockk<Request>()
+        every { request.values() } answers { callOriginal() }
+        every { request.name } returns Name("a")
+        every { request.count } returns Count(1)
+        every { request.optionalName } returns Name("b")
+        every { request.optionalCount } returns Count(2)
+        every { request.timeout } returns 4.seconds
+        every { request.result } returns Result.success(5)
+        every { request.isRetry } returns Count(6)
+        every { request.any } returns Count(7)
+        every { request.host } returns "localhost"
+        every { request.internalName } returns Name("c")
+
+        assertEquals(
+            listOf(
+                Name("a"),
+                Count(1),
+                Name("b"),
+                Count(2),
+                4.seconds,
+                Result.success(5),
+                Count(6),
+                Count(7),
+                "localhost",
+                Name("c"),
+            ),
+            request.values(),
+        )
+
+        every { request.optionalName } returns null
+        every { request.optionalCount } returns null
+
+        assertEquals(listOf(null, null), request.values().slice(2..3))
     }
 }

@@ -95,7 +95,12 @@ class StubbingAwaitingAnswerState(
                     else -> return
                 }
 
-            if (InternalPlatformDsl.dynamicSetFieldIfPresent(mock, fieldName, ans.constantValue)) {
+            // The compiler adds a hash to the getter of a value class property, as in `getId-AbCdEfg`, and
+            // the module name to the getter of an internal property, as in `getId$main`. The field has neither.
+            val sourceName = fieldName.replace(mangledSuffix, "")
+            if (InternalPlatformDsl.dynamicSetFieldIfPresent(mock, fieldName, ans.constantValue) ||
+                sourceName != fieldName && InternalPlatformDsl.dynamicSetFieldIfPresent(mock, sourceName, ans.constantValue)
+            ) {
                 // The original method can read the field without calling the getter (#1345).
                 stub.markAnswerUsed(matcher)
             }
@@ -110,4 +115,8 @@ class StubbingAwaitingAnswerState(
     }
 
     private fun String.toCamelCase() = if (isEmpty()) this else substring(0, 1).lowercase() + substring(1)
+
+    private companion object {
+        private val mangledSuffix = Regex("(-[\\w-]{7})?(\\$.+)?$")
+    }
 }
