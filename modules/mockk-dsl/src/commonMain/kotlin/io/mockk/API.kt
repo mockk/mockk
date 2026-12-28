@@ -3007,11 +3007,24 @@ class MockKVerificationScope(
     }
 }
 
+private fun checkCallCountBounds(
+    min: Int,
+    max: Int,
+) {
+    if (min < 0 || max < 0) {
+        throw MockKException("call count should be non-negative")
+    }
+    if (min > max) {
+        throw MockKException("call count range should not be empty")
+    }
+}
+
 /**
  * Part of DSL. Additional operations for call count verification scope.
  */
 class MockKCallCountVerificationScope {
     operator fun Int.times(verifyBlock: MockKVerificationScope.() -> Unit) {
+        checkCallCountBounds(this, this)
         MockKGateway.implementation().verifier.verify(
             VerificationParameters(Ordering.UNORDERED, min = this, max = this, inverse = false, timeout = 0),
             verifyBlock,
@@ -3020,6 +3033,7 @@ class MockKCallCountVerificationScope {
     }
 
     operator fun IntRange.times(verifyBlock: MockKVerificationScope.() -> Unit) {
+        checkCallCountBounds(first, last)
         MockKGateway.implementation().verifier.verify(
             VerificationParameters(Ordering.UNORDERED, min = this.first, max = this.last, inverse = false, timeout = 0),
             verifyBlock,
@@ -3033,6 +3047,7 @@ class MockKCallCountVerificationScope {
  */
 class MockKCallCountCoVerificationScope {
     operator fun Int.times(verifyBlock: suspend MockKVerificationScope.() -> Unit) {
+        checkCallCountBounds(this, this)
         MockKGateway.implementation().verifier.verify(
             VerificationParameters(Ordering.UNORDERED, min = this, max = this, inverse = false, timeout = 0),
             null,
@@ -3041,6 +3056,7 @@ class MockKCallCountCoVerificationScope {
     }
 
     operator fun IntRange.times(verifyBlock: suspend MockKVerificationScope.() -> Unit) {
+        checkCallCountBounds(first, last)
         MockKGateway.implementation().verifier.verify(
             VerificationParameters(Ordering.UNORDERED, min = this.first, max = this.last, inverse = false, timeout = 0),
             null,

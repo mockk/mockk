@@ -1,6 +1,7 @@
 package io.mockk.it
 
 import io.mockk.Called
+import io.mockk.MockKException
 import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.mockk
@@ -201,6 +202,24 @@ class VerifyAtLeastAtMostExactlyTest {
             1 * { mock.op(0) }
             4 * { mock.op(1) }
             0 * { mock.op(2) }
+        }
+    }
+
+    @Test
+    fun verifyCountNegative() {
+        assertFailsWith<MockKException> {
+            verifyCount {
+                (-1) * { mock.op(0) }
+            }
+        }
+    }
+
+    @Test
+    fun verifyCountEmptyRange() {
+        assertFailsWith<MockKException> {
+            verifyCount {
+                (3..1) * { mock.op(0) }
+            }
         }
     }
 
