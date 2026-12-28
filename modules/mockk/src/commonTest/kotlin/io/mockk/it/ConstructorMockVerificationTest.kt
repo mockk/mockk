@@ -32,6 +32,12 @@ class ConstructorMockVerificationTest {
         fun execute() = Unit
     }
 
+    class PrivateCls {
+        fun publicOp() = privateOp()
+
+        private fun privateOp() = 1
+    }
+
     class RegularCls {
         fun op(
             a: Int,
@@ -205,5 +211,20 @@ class ConstructorMockVerificationTest {
 
         verify { regular.op(1, 2) }
         verify(exactly = 0) { anyConstructed<MockCls>() }
+    }
+
+    @Test
+    fun verifyFailsForPrivateCallsThatAreNotRecorded() {
+        mockkConstructor(PrivateCls::class)
+
+        val instance = PrivateCls()
+        instance.publicOp()
+
+        assertFailsWith<MockKException> {
+            verify(exactly = 0) { anyConstructed<PrivateCls>()["privateOp"]() }
+        }
+        assertFailsWith<MockKException> {
+            verify(exactly = 0) { instance["privateOp"]() }
+        }
     }
 }

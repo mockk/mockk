@@ -51,7 +51,7 @@ class JvmConstructorMockFactory(
             log.trace { "Creating constructor representation mock for ${cls.toStr()}" }
         }
 
-        internal val prototype = ConstructorPrototypeStub(cls, name, gatewayAccess)
+        internal val prototype = ConstructorPrototypeStub(cls, name, gatewayAccess, recordPrivateCalls)
         val representativeStub: SpyKStub<Any> = prototype
         val representativeMock = mockFactory.newProxy(cls, arrayOf(), representativeStub)
 

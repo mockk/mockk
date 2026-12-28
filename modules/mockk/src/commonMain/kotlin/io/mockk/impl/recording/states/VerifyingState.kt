@@ -10,6 +10,8 @@ import io.mockk.Ordering
 import io.mockk.RecordedCall
 import io.mockk.impl.log.Logger
 import io.mockk.impl.recording.CommonCallRecorder
+import io.mockk.impl.stub.ConstructorStub
+import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.Stub
 import io.mockk.impl.verify.ConstructorAggregateVerifier
 import io.mockk.impl.verify.TimeoutVerifier
@@ -56,6 +58,7 @@ class VerifyingState(
         val sorter = recorder.factories.verificationCallSorter()
 
         sorter.sort(recorder.calls)
+        checkPrivateCallsRecorded(sorter.regularCalls)
 
         val outcome =
             recorder.safeExec {
@@ -101,6 +104,29 @@ class VerifyingState(
                     ""
                 }
             throw MockKException("Missing calls inside verify { ... } block.$placeholderHint")
+        }
+    }
+
+    /**
+     * A mock records its private and protected calls only with `recordPrivateCalls`. Without it such
+     * a call can't be verified: `exactly = 0` would pass although the function was called.
+     */
+    private fun checkPrivateCallsRecorded(calls: List<RecordedCall>) {
+        for (call in calls) {
+            val method = call.matcher.method
+            val stub = recorder.stubRepo[call.matcher.self] ?: continue
+            val recordsPrivateCalls =
+                when (stub) {
+                    is MockKStub -> stub.recordPrivateCalls
+                    is ConstructorStub -> stub.recordPrivateCalls
+                    else -> true
+                }
+            if (method.privateCall && !recordsPrivateCalls) {
+                throw MockKException(
+                    "Calls of the private or protected function ${method.name} are not recorded by ${stub.toStr()}. " +
+                        "Create the mock with recordPrivateCalls = true to verify them.",
+                )
+            }
         }
     }
 
@@ -200,6 +226,8 @@ class VerifyingState(
      * second time (issue #1709).
      */
     private fun checkCallWasNotCalled(call: RecordedCall) {
+        checkPrivateCallsRecorded(listOf(call))
+
         val wasNotParams =
             params.copy(
                 ordering = Ordering.UNORDERED,

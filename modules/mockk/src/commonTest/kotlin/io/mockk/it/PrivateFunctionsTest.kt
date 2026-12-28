@@ -1,6 +1,8 @@
 package io.mockk.it
 
+import io.mockk.MockKException
 import io.mockk.Runs
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.just
 import io.mockk.justRun
@@ -139,6 +141,22 @@ class PrivateFunctionsTest {
         assertFailsWith<AssertionError> {
             verify(exactly = 0) { mock["log"]("a") }
         }
+    }
+
+    @Test
+    fun verifyFailsForPrivateCallsThatAreNotRecorded() {
+        val mock = spyk<OverloadsCls>()
+
+        mock.logString("a")
+
+        assertFailsWith<MockKException> {
+            verify(exactly = 0) { mock["log"]("a") }
+        }
+        assertFailsWith<MockKException> {
+            verify { mock["log"]("a") }
+        }
+        verify { mock.logString("a") }
+        confirmVerified(mock)
     }
 
     class OverloadsCls {
