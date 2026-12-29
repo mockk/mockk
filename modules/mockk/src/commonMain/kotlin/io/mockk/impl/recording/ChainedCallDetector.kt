@@ -23,6 +23,16 @@ import io.mockk.impl.stub.MockType
 import io.mockk.impl.stub.StubRepository
 import kotlin.coroutines.Continuation
 
+/**
+ * An argument matcher that accepts the representative mock of a constructor placeholder
+ * (`constructedWith<T>(...)` or `anyConstructed<T>()`), so the placeholder handed over as
+ * an argument is recognized as taking part in the regular verification of the call
+ * instead of being a constructor target of its own.
+ */
+internal interface PlaceholderArgMatcher {
+    fun matchesPlaceholder(candidate: Any): Boolean
+}
+
 class ChainedCallDetector internal constructor(
     safeToString: SafeToString,
     private val stubRepo: StubRepository?,
@@ -198,12 +208,15 @@ class ChainedCallDetector internal constructor(
     private data class ConstructedMockMatcher(
         val representative: MockKStub,
         val stubRepo: StubRepository,
-    ) : Matcher<Any> {
+    ) : Matcher<Any>,
+        PlaceholderArgMatcher {
         override fun match(arg: Any?): Boolean {
             val stub = arg?.let(stubRepo::get) ?: return false
             val prototype = (stub as? ConstructorStub)?.stub ?: stub
             return prototype === representative || (prototype as? ConstructorPrototypeStub)?.fallback === representative
         }
+
+        override fun matchesPlaceholder(candidate: Any): Boolean = match(candidate)
 
         override fun toString(): String = "constructedInstanceOf(${representative.name})"
     }

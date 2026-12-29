@@ -45,6 +45,10 @@ class ConstructorMockVerificationTest {
         ) = a + b
     }
 
+    interface Archive {
+        fun add(vararg files: Any)
+    }
+
     @Test
     fun zeroCallsPassesWhenNothingWasConstructed() {
         mockkConstructor(MockCls::class)
@@ -149,6 +153,34 @@ class ConstructorMockVerificationTest {
 
         assertTrue("Missing calls inside verify { ... } block." in message)
         assertTrue("exactly = 0" in message)
+    }
+
+    @Test
+    fun mixedBlockVerifiesTheStandaloneAggregatePart() {
+        mockkConstructor(MockCls::class)
+
+        val archive = mockk<Archive>(relaxed = true)
+
+        MockCls().op(1, 2)
+
+        assertFailsWith<AssertionError> {
+            verify(exactly = 0) {
+                anyConstructed<MockCls>()
+                archive.add()
+            }
+        }
+    }
+
+    @Test
+    fun mixedAggregateBlockPassesWhenNothingWasConstructed() {
+        mockkConstructor(MockCls::class)
+
+        val archive = mockk<Archive>(relaxed = true)
+
+        verify(exactly = 0) {
+            anyConstructed<MockCls>()
+            archive.add()
+        }
     }
 
     @Test

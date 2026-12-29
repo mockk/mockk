@@ -1,5 +1,7 @@
 package io.mockk.impl.recording.states
 
+import io.mockk.ArrayMatcher
+import io.mockk.EqMatcher
 import io.mockk.Matcher
 import io.mockk.MockKDsl
 import io.mockk.MockKException
@@ -9,9 +11,13 @@ import io.mockk.MockKGateway.VerificationParameters
 import io.mockk.MockKGateway.VerificationResult
 import io.mockk.Ordering
 import io.mockk.RecordedCall
+import io.mockk.VarargMatcher
+import io.mockk.impl.InternalPlatform
 import io.mockk.impl.log.Logger
 import io.mockk.impl.recording.CommonCallRecorder
 import io.mockk.impl.recording.ConstructorCallPlaceholder
+import io.mockk.impl.recording.PlaceholderArgMatcher
+import io.mockk.impl.recording.WasNotCalled
 import io.mockk.impl.stub.ConstructorStub
 import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.Stub
@@ -87,6 +93,8 @@ class VerifyingState(
             checkMissingCalls(constructorPlaceholders, aggregateConstructorVerification)
         }
 
+        val mixedConstructorVerifiers = mixedConstructorVerifiers(params)
+
         val timeoutEnd = System.currentTimeMillis() + params.timeout
 
         val verifier =
@@ -129,6 +137,15 @@ class VerifyingState(
         log.trace { "Done verification. Outcome: $outcome" }
         failIfNotPassed(outcome, params.inverse)
 
+        for (mixedVerifier in mixedConstructorVerifiers) {
+            val constructorOutcome =
+                recorder.safeExec {
+                    mixedVerifier.verify(sorter.regularCalls, params)
+                }
+            log.trace { "Done mixed constructor verification. Outcome: $constructorOutcome" }
+            failIfNotPassed(constructorOutcome, params.inverse)
+        }
+
         val hasWasNotCalls = sorter.wasNotCalledCalls.isNotEmpty() || sorter.wasNotCalledCallResults.isNotEmpty()
         if (params.timeout > 0 && hasWasNotCalls) {
             // A later call still breaks `wasNot Called`, so it is only checked once the timeout has elapsed.
@@ -139,10 +156,159 @@ class VerifyingState(
         // Even a matching call can fail an inverse verification or a later wasNot check.
         if (outcome.matches) {
             verifier.captureArguments()
+            for (mixedVerifier in mixedConstructorVerifiers) {
+                mixedVerifier.captureArguments()
+            }
         }
         markVerified(outcome)
 
         return recorder.factories.answeringState(recorder)
+    }
+
+    /**
+     * Verifiers of constructor placeholders that stand alone in a block that also makes
+     * regular calls.
+     *
+     * A placeholder records no call of its own, so such a block is not empty and used to
+     * fall through to the regular verification, which silently dropped the placeholder's
+     * assertion: `verify { constructedWith<File>(EqMatcher("b"), EqMatcher(2)); mock.add() }`
+     * passed while `mock.add()` was called, although no matching `File` was ever
+     * constructed. The standalone placeholders are verified next to the regular calls with
+     * the same bounds, the same way the constructor-only blocks verify them.
+     *
+     * A placeholder that is not standalone keeps its regular verification: a call on the
+     * placeholder verifies the call against the constructed instances' calls, and a
+     * placeholder handed to another call as an argument verifies that call — both were
+     * already the behavior before, and constructing nothing stays required by the bounds of
+     * the block. `wasNot Called` markers are not demands, so a block of a placeholder and
+     * markers only keeps its own flow. Ordered verification APIs reject constructor
+     * placeholders in every other case (see [checkMissingCalls]), so a mixed ordered block
+     * is rejected here instead of silently verifying only the calls.
+     */
+    private fun mixedConstructorVerifiers(params: VerificationParameters): List<CallVerifier> {
+        val barePlaceholders = recorder.constructorPlaceholders.toList()
+        if (constructorCallPlaceholders.isEmpty() && barePlaceholders.isEmpty()) {
+            return listOf()
+        }
+        val regularCallsInBlock =
+            recorder.calls.count { it.matcher.method != WasNotCalled.method }
+        if (regularCallsInBlock == 0) {
+            return listOf()
+        }
+        val attachedPlaceholders =
+            recorder.calls
+                .filter { it.matcher.method != WasNotCalled.method }
+                .flatMap { call -> placeholderMocksAttachedTo(call, barePlaceholders) }
+        val standalonePlaceholders =
+            constructorCallPlaceholders.filter { placeholder ->
+                attachedPlaceholders.none { it === placeholder.mock }
+            }
+        val standaloneBarePlaceholders =
+            barePlaceholders.filter { placeholder ->
+                attachedPlaceholders.none { it === placeholder }
+            }
+        if (standalonePlaceholders.isEmpty() && standaloneBarePlaceholders.isEmpty()) {
+            return listOf()
+        }
+        if (params.ordering != Ordering.UNORDERED) {
+            throw MockKException(
+                "A constructor placeholder can only be verified with verify { ... } or coVerify { ... }.",
+            )
+        }
+
+        val constructorMockFactory = MockKGateway.implementation().constructorMockFactory
+        val verifiers = mutableListOf<CallVerifier>()
+        if (standalonePlaceholders.isNotEmpty()) {
+            constructorCallPlaceholders.forEach { constructorMockFactory.releasePlaceholder(it.cls, it.mock) }
+            verifiers +=
+                timeoutAware(
+                    ConstructorCallVerifier(
+                        constructorMockFactory,
+                        recorder.safeToString,
+                        standalonePlaceholders,
+                    ),
+                )
+        }
+        for (placeholder in standaloneBarePlaceholders) {
+            verifiers +=
+                timeoutAware(
+                    ConstructorAggregateVerifier(
+                        recorder.stubRepo,
+                        constructorMockFactory,
+                        recorder.safeToString,
+                        listOf(placeholder),
+                    ),
+                )
+        }
+        return verifiers
+    }
+
+    /**
+     * The placeholders of [barePlaceholders] (their representative mocks) that the call
+     * touches: as its receiver, or anywhere inside its argument values. A touched
+     * placeholder takes part in the regular verification of the call, so it is not verified
+     * as a constructor target.
+     */
+    private fun placeholderMocksAttachedTo(
+        call: RecordedCall,
+        barePlaceholders: List<Any>,
+    ): List<Any> {
+        val constructedWithPlaceholders = constructorCallPlaceholders.map { it.mock }
+        val placeholders = constructedWithPlaceholders + barePlaceholders
+        val touched = mutableListOf<Any>()
+        if (placeholders.any { it === call.matcher.self }) {
+            touched.addAll(placeholders.filter { it === call.matcher.self })
+        }
+        for (arg in call.matcher.args) {
+            touched.addAll(placeholdersAttachedToMatcher(arg, placeholders))
+        }
+        return touched.distinctBy { InternalPlatform.ref(it) }
+    }
+
+    /**
+     * The placeholders an argument matcher accepts: a placeholder handed over directly is
+     * recorded as a constructor-instance matcher for it, a placeholder wrapped in `eq(...)`
+     * or nested in a container argument holds the placeholder instance as its value.
+     */
+    private fun placeholdersAttachedToMatcher(
+        matcher: Matcher<*>,
+        placeholders: List<Any>,
+    ): List<Any> =
+        when (matcher) {
+            is PlaceholderArgMatcher -> placeholders.filter { matcher.matchesPlaceholder(it) }
+            is EqMatcher<*> -> placeholdersAttachedToValue(matcher.value, placeholders)
+            is ArrayMatcher<*> -> matcher.matchers.flatMap { placeholdersAttachedToMatcher(it, placeholders) }
+            is VarargMatcher<*> -> (matcher.prefix + matcher.postfix).flatMap { placeholdersAttachedToMatcher(it, placeholders) }
+            else -> listOf()
+        }
+
+    private fun placeholdersAttachedToValue(
+        value: Any?,
+        placeholders: List<Any>,
+    ): List<Any> {
+        if (value == null) {
+            return listOf()
+        }
+        val direct = placeholders.filter { it === value }
+        return when (value) {
+            is List<*> -> direct + value.flatMap { placeholdersAttachedToValue(it, placeholders) }
+            is Set<*> -> direct + value.flatMap { placeholdersAttachedToValue(it, placeholders) }
+            is Map<*, *> ->
+                direct +
+                    value.flatMap { (key, entry) ->
+                        placeholdersAttachedToValue(key, placeholders) + placeholdersAttachedToValue(entry, placeholders)
+                    }
+            is Collection<*> -> direct + value.flatMap { placeholdersAttachedToValue(it, placeholders) }
+            is Pair<*, *> ->
+                direct + placeholdersAttachedToValue(value.first, placeholders) +
+                    placeholdersAttachedToValue(value.second, placeholders)
+            is Triple<*, *, *> ->
+                direct + placeholdersAttachedToValue(value.first, placeholders) +
+                    placeholdersAttachedToValue(value.second, placeholders) +
+                    placeholdersAttachedToValue(value.third, placeholders)
+            is Array<*> -> direct + value.flatMap { placeholdersAttachedToValue(it, placeholders) }
+            else -> direct
+        }
     }
 
     /**
