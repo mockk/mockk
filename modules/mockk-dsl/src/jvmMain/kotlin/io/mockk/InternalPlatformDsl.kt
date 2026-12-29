@@ -2,6 +2,7 @@ package io.mockk
 
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.AccessibleObject
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
@@ -22,6 +23,7 @@ import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.isAccessible
 import kotlin.reflect.jvm.javaMethod
 import kotlin.reflect.jvm.javaType
+import kotlin.reflect.jvm.kotlinProperty
 
 actual object InternalPlatformDsl {
     actual fun identityHashCode(obj: Any): Int = System.identityHashCode(obj)
@@ -270,12 +272,24 @@ actual object InternalPlatformDsl {
             val field = clazz.declaredFields.firstOrNull { it.name == name }
             if (field != null) {
                 makeAccessible(field)
-                field.set(self, value)
+                field.set(self, field.unboxValueClass(value))
                 return true
             }
             clazz = clazz.superclass
         }
         return false
+    }
+
+    /**
+     * The field of a property with a value-class type usually holds the underlying value.
+     */
+    private fun Field.unboxValueClass(value: Any?): Any? {
+        if (value == null || type == value.javaClass || value.javaClass.getAnnotation(JvmInline::class.java) == null) return value
+        if (kotlinProperty?.returnType?.classifier != value::class) return value
+        return value.javaClass
+            .getDeclaredMethod("unbox-impl")
+            .also(::makeAccessible)
+            .invoke(value)
     }
 
     fun makeAccessible(obj: AccessibleObject) {
