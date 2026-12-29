@@ -36,6 +36,32 @@ class VarargsTest {
     }
 
     @Test
+    fun chainedStubsWithAnyVarargShareTheChild() {
+        val client = mockk<Client>()
+        every { client.uri(any(), *anyVararg()).get() } returns "body"
+        every { client.uri(any(), *anyVararg()).status() } returns 200
+        every { client.ids(*anyIntVararg()).get() } returns "ids"
+        every { client.ids(*anyIntVararg()).status() } returns 201
+
+        assertEquals("body", client.uri("/users/{id}", 1).get())
+        assertEquals(200, client.uri("/users").status())
+        assertEquals("ids", client.ids(1, 2).get())
+        assertEquals(201, client.ids().status())
+    }
+
+    @Test
+    fun verifiesAStubbedChainWithAnyVararg() {
+        val client = mockk<Client>()
+        every { client.uri(any(), *anyVararg()).get() } returns "body"
+
+        val request = client.uri("/users/{id}", 1)
+        assertFailsWith<AssertionError> { verify { client.uri(any(), *anyVararg()).get() } }
+
+        request.get()
+        verify(exactly = 1) { client.uri(any(), *anyVararg()).get() }
+    }
+
+    @Test
     fun substitutesVarargPrefixAndPostfix() {
         val matcher =
             VarargMatcher(
@@ -995,6 +1021,21 @@ class VarargsTest {
 
     interface Parent {
         fun child(): IntWrapper
+    }
+
+    interface Client {
+        fun uri(
+            template: String,
+            vararg variables: Any?,
+        ): Request
+
+        fun ids(vararg ids: Int): Request
+    }
+
+    interface Request {
+        fun get(): String
+
+        fun status(): Int
     }
 
     data class IntWrapper(

@@ -1007,7 +1007,7 @@ open class MockKMatcherScope(
         return arrayOf(callRecorder.matcher(matcher, elementType) as T)
     }
 
-    inline fun <reified T : Any> anyVararg() = varargAllNullable<T> { true }
+    inline fun <reified T : Any> anyVararg() = varargAllNullable<T>(anyVarargElement)
 
     inline fun anyBooleanVararg() = anyVararg<Boolean>().toBooleanArray()
 
@@ -2895,6 +2895,13 @@ open class MockKMatcherScope(
             )
         }
 }
+
+/**
+ * The predicate of `anyVararg()`. All uses share it, so that their matchers are equal and chained
+ * calls with `anyVararg()` go on through the same mock.
+ */
+@PublishedApi
+internal val anyVarargElement: MockKMatcherScope.MockKVarargScope.(Any?) -> Boolean = { true }
 
 /**
  * Part of DSL. Additional operations for verification scope.
