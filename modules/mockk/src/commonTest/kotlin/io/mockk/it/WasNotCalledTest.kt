@@ -1,6 +1,7 @@
 package io.mockk.it
 
 import io.mockk.Called
+import io.mockk.EqMatcher
 import io.mockk.MockKException
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -13,6 +14,8 @@ import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.unmockkAll
 import io.mockk.verify
 import io.mockk.verifyAll
 import io.mockk.verifyAny
@@ -69,6 +72,51 @@ class WasNotCalledTest {
     @Test
     fun wasNotCalledOnMethodCallResultWithAnyMatcher() {
         verify { mock.flowOp(any(), any()) wasNot Called }
+    }
+
+    @Test
+    fun wasNotCalledOnConstructedWithPlaceholderRejectsWithTheExactlyZeroHint() {
+        mockkConstructor(CtorArgCls::class)
+        try {
+            val err =
+                assertFailsWith<MockKException> {
+                    verify { constructedWith<CtorArgCls>(EqMatcher(5)) wasNot Called }
+                }
+
+            assertTrue("was not can only be called on a mocked object" in err.message!!, err.message)
+            assertTrue("exactly = 0" in err.message!!, err.message)
+            assertTrue("constructedWith" in err.message!!, err.message)
+        } finally {
+            unmockkAll()
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnAnyConstructedPlaceholderRejectsWithTheExactlyZeroHint() {
+        mockkConstructor(CtorArgCls::class)
+        try {
+            val err =
+                assertFailsWith<MockKException> {
+                    verify { anyConstructed<CtorArgCls>() wasNot Called }
+                }
+
+            assertTrue("was not can only be called on a mocked object" in err.message!!, err.message)
+            assertTrue("exactly = 0" in err.message!!, err.message)
+            assertTrue("anyConstructed" in err.message!!, err.message)
+        } finally {
+            unmockkAll()
+        }
+    }
+
+    @Test
+    fun wasNotCalledOnPlainValueRejectsWithoutTheConstructorPlaceholderHint() {
+        val err =
+            assertFailsWith<MockKException> {
+                verify { "a plain value" wasNot Called }
+            }
+
+        assertTrue("was not can only be called on a mocked object" in err.message!!, err.message)
+        assertTrue("exactly = 0" !in err.message!!, err.message)
     }
 
     @Test
@@ -1011,5 +1059,11 @@ class WasNotCalledTest {
 
     interface Repository {
         fun countBy(ids: Set<Long>): Map<Long, Long>
+    }
+
+    class CtorArgCls(
+        val a: Int,
+    ) {
+        fun op(x: Int) = x + a
     }
 }
