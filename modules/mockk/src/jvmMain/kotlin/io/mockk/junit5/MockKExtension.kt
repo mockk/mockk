@@ -24,10 +24,14 @@ import org.junit.jupiter.api.extension.ParameterResolver
 import org.junit.jupiter.api.extension.TestInstancePostProcessor
 import java.lang.annotation.Inherited
 import java.lang.reflect.AnnotatedElement
+import java.lang.reflect.Constructor
 import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Method
 import java.lang.reflect.Parameter
 import kotlin.reflect.KClass
+import kotlin.reflect.full.valueParameters
 import kotlin.reflect.jvm.javaConstructor
+import kotlin.reflect.jvm.kotlinFunction
 
 /**
  * MockK JUnit5 extension.
@@ -55,8 +59,6 @@ class MockKExtension :
     BeforeAllCallback,
     AfterEachCallback,
     AfterAllCallback {
-    private val cache = mutableMapOf<KClass<out Any>, Any>()
-
     override fun supportsParameter(
         parameterContext: ParameterContext,
         extensionContext: ExtensionContext,
@@ -72,10 +74,10 @@ class MockKExtension :
         val name = getMockName(parameterContext.parameter, annotation)
 
         return when (annotation) {
-            is InjectMockKs -> tryConstructClass(type)
+            is InjectMockKs -> tryConstructClass(type, extensionContext)
             is SpyK ->
                 spyk(
-                    tryConstructClass(type),
+                    tryConstructClass(type, extensionContext),
                     name,
                     *moreInterfaces(parameterContext),
                     recordPrivateCalls = annotation.recordPrivateCalls,
@@ -92,17 +94,24 @@ class MockKExtension :
             }
 
             else -> null
-        }?.also { cache[type] = it }
+        }?.also { extensionContext.registerParameterValue(type, parameter.declaredName(), it) }
     }
 
-    private fun tryConstructClass(type: KClass<out Any>): Any =
-        try {
+    private fun tryConstructClass(
+        type: KClass<out Any>,
+        extensionContext: ExtensionContext,
+    ): Any {
+        val resolved = mutableListOf<Any>()
+        return try {
             val ctor = type.constructors.first()
             val args =
                 ctor.javaConstructor
                     ?.parameters
-                    ?.map { cache[it.type.kotlin] }
-                    ?.toTypedArray()
+                    ?.mapIndexed { index, parameter ->
+                        extensionContext
+                            .findParameterValue(parameter.type.kotlin, ctor.parameters.getOrNull(index)?.name)
+                            ?.also { resolved += it }
+                    }?.toTypedArray()
                     ?: emptyArray()
             ctor.call(*args)
         } catch (ex: InvocationTargetException) {
@@ -113,10 +122,58 @@ class MockKExtension :
             throw MockKException(
                 "Unable to instantiate class ${type.simpleName}. " +
                     "Please ensure that all dependencies needed by class are defined before it in test class constructor. " +
-                    "Already registered mocks: ${cache.values}",
+                    "Dependencies found: $resolved",
                 ex,
             )
         }
+    }
+
+    /**
+     * Remembers [value] for the parameters resolved after it. The store of a test method is discarded after the test
+     * and falls back to the store of the class, which has the parameters of the test class constructor.
+     */
+    private fun ExtensionContext.registerParameterValue(
+        type: KClass<*>,
+        name: String?,
+        value: Any,
+    ) {
+        val store = getStore(PARAMETERS_NAMESPACE)
+        store.put(type, ParameterValue(value))
+        if (name != null) {
+            store.put(type to name, ParameterValue(value))
+        }
+    }
+
+    /**
+     * Finds the value of the parameter with the same type and [name], or else of the last one with the same type.
+     */
+    private fun ExtensionContext.findParameterValue(
+        type: KClass<*>,
+        name: String?,
+    ): Any? {
+        val store = getStore(PARAMETERS_NAMESPACE)
+        val value = store.get(type to name) ?: store.get(type)
+        return (value as ParameterValue?)?.value
+    }
+
+    /**
+     * The name in the source code. Kotlin does not keep it in the Java parameter unless `-java-parameters` is set.
+     */
+    private fun Parameter.declaredName(): String? {
+        if (isNamePresent) return name
+        val kotlinParameters =
+            when (val executable = declaringExecutable) {
+                is Method -> executable.kotlinFunction?.valueParameters
+                is Constructor<*> -> executable.kotlinFunction?.parameters
+                else -> null
+            }
+        return kotlinParameters?.getOrNull(declaringExecutable.parameters.indexOf(this))?.name
+    }
+
+    /** Hides the value from the store, which closes the values that are [AutoCloseable]. */
+    private class ParameterValue(
+        val value: Any,
+    )
 
     private fun getMockKAnnotation(parameter: ParameterContext): Any? =
         sequenceOf(MockK::class, RelaxedMockK::class, SpyK::class, InjectMockKs::class)
@@ -293,6 +350,8 @@ class MockKExtension :
     annotation class UseDependencyOrder
 
     companion object {
+        private val PARAMETERS_NAMESPACE = ExtensionContext.Namespace.create(MockKExtension::class.java, "parameters")
+
         const val KEEP_MOCKS_PROPERTY = "mockk.junit.extension.keepmocks"
         const val RELEASE_MOCKS_PROPERTY = "mockk.junit.extension.releaseMocks"
         const val CONFIRM_VERIFICATION_PROPERTY = "mockk.junit.extension.confirmverification"
