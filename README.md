@@ -215,6 +215,7 @@ class CarTest {
 ```
 
 Injection first tries to match properties by name, then by class or superclass.
+If several properties have that class, one with the same type arguments is preferred: `Repo<User>` over `Repo<Order>`.
 Check the `lookupType` parameter for customization.
 
 Properties are injected even if `private` is applied. Constructors for injection are selected from the biggest
