@@ -1,5 +1,6 @@
 package io.mockk.it
 
+import io.mockk.Called
 import io.mockk.CaptureMatcher
 import io.mockk.CapturingSlotMatcher
 import io.mockk.EqMatcher
@@ -425,6 +426,59 @@ class ConstructorCallVerificationTest {
         )) {
             val message = assertFailsWith<MockKException> { verification() }.message!!
             assertTrue("constructedWith<T>(...) placeholder can only be verified with verify" in message, message)
+        }
+    }
+
+    @Test
+    fun mixedBlockVerifiesTheStandaloneConstructorPart() {
+        val archive = mockk<Archive>(relaxed = true)
+
+        File("a", 1)
+        archive.add()
+
+        assertFailsWith<AssertionError> {
+            verify {
+                constructedWith<File>(EqMatcher("b"), EqMatcher(2))
+                archive.add()
+            }
+        }
+    }
+
+    @Test
+    fun mixedBlockStillVerifiesTheRegularCall() {
+        val archive = mockk<Archive>(relaxed = true)
+
+        File("a", 1)
+
+        assertFailsWith<AssertionError> {
+            verify {
+                constructedWith<File>(EqMatcher("a"), EqMatcher(1))
+                archive.add()
+            }
+        }
+    }
+
+    @Test
+    fun orderedMixedBlockRejectsThePlaceholder() {
+        val archive = mockk<Archive>(relaxed = true)
+
+        File("a", 1)
+        archive.add()
+
+        val message =
+            assertFailsWith<MockKException> {
+                verifyOrder {
+                    constructedWith<File>(EqMatcher("a"), EqMatcher(1))
+                    archive.add()
+                }
+            }.message!!
+        assertTrue("can only be verified with verify" in message, message)
+    }
+
+    @Test
+    fun wasNotMarkerOfAPlaceholderKeepsItsFlow() {
+        assertFailsWith<MockKException> {
+            verify { constructedWith<File>(EqMatcher("a"), EqMatcher(1)) wasNot Called }
         }
     }
 }
