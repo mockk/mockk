@@ -127,6 +127,48 @@ class ConstructorCallVerificationTest {
     }
 
     @Test
+    fun hintsWhenNoConstructorCallHasTheMatchedArgumentCount() {
+        File("a") // size is defaulted, so the call is recorded as File("a", 7)
+
+        val message =
+            assertFailsWith<AssertionError> {
+                verify { constructedWith<File>(EqMatcher("a")) }
+            }.message!!
+
+        assertTrue("(eq(a)). 0 matching constructor calls found, but needs at least 1 calls" in message, message)
+        assertTrue("1) File(a, 7)" in message, message)
+        assertTrue("Hint: no recorded constructor call has 1 argument(s)" in message, message)
+        assertTrue("Pass one matcher for each constructor parameter" in message, message)
+    }
+
+    @Test
+    fun noHintWhenARecordedCallHasTheMatchedArgumentCount() {
+        File("a", 7) // full arity recorded; only the values differ from the matchers
+
+        val message =
+            assertFailsWith<AssertionError> {
+                verify { constructedWith<File>(EqMatcher("a"), EqMatcher(1)) }
+            }.message!!
+
+        assertTrue("(eq(a), eq(1)). 0 matching constructor calls found" in message, message)
+        assertTrue("Hint:" !in message, message)
+    }
+
+    @Test
+    fun noHintForTheNoMatchersForm() {
+        mockkConstructor(Connection::class)
+        Connection("example.org") // only the one-argument constructor was used
+
+        val message =
+            assertFailsWith<AssertionError> {
+                verify { constructedWith<Connection>() }
+            }.message!!
+
+        assertTrue("0 matching constructor calls found, but needs at least 1 calls" in message, message)
+        assertTrue("Hint:" !in message, message)
+    }
+
+    @Test
     fun withoutMatchersOnlyTheConstructorWithoutParametersCounts() {
         mockkConstructor(Connection::class)
         Connection()
