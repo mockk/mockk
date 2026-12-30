@@ -18,6 +18,7 @@ import io.mockk.impl.recording.CommonCallRecorder
 import io.mockk.impl.recording.ConstructorCallPlaceholder
 import io.mockk.impl.recording.PlaceholderArgMatcher
 import io.mockk.impl.recording.WasNotCalled
+import io.mockk.impl.stub.ConstructorPrototypeStub
 import io.mockk.impl.stub.ConstructorStub
 import io.mockk.impl.stub.MockKStub
 import io.mockk.impl.stub.Stub
@@ -412,7 +413,20 @@ class VerifyingState(
                     constructorMock = true,
                 )
             ) {
-                throw MockKException("was not can only be called on a mocked object")
+                val placeholderHint =
+                    if (recorder.stubRepo[mock] is ConstructorPrototypeStub) {
+                        // The placeholder IS a mock, so the generic message alone reads like a
+                        // user error. Point at the supported negation: the constructor-call
+                        // verification with zero allowed calls.
+                        val anyForm =
+                            "verify(exactly = 0) { anyConstructed<T>() } or " +
+                                "verify(exactly = 0) { constructedWith<T>(...) }"
+                        "\n\nA constructor placeholder can't be negated with wasNot Called. " +
+                            "To assert that nothing was constructed, verify the placeholder with zero calls: $anyForm."
+                    } else {
+                        ""
+                    }
+                throw MockKException("was not can only be called on a mocked object$placeholderHint")
             }
             val stub = recorder.stubRepo.stubFor(mock)
             val calls = stub.allRecordedCalls()
