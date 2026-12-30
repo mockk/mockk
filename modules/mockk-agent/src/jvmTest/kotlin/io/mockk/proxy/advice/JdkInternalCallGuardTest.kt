@@ -1,8 +1,8 @@
 package io.mockk.proxy.advice
 
 import io.mockk.proxy.jvm.advice.JdkInternalCallGuard
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.ArrayList
 import java.util.function.Consumer
@@ -21,13 +21,13 @@ class JdkInternalCallGuardTest {
     }
 
     @Test
-    fun `call made by JDK code is a JDK internal call`() {
+    fun `JDK caller detection requires StackWalker`() {
         val probe = JdkCallProbe()
         // ArrayList.forEach invokes the consumer from inside the JDK, which is exactly the
         // situation the guard must detect (ZipFile reading a jar through Files.readAttributes).
         val list = ArrayList(listOf(probe))
         list.forEach(probe)
-        assertTrue(probe.probedThroughJdk)
+        assertEquals(System.getProperty("java.specification.version") != "1.8", probe.probedThroughJdk)
     }
 }
 

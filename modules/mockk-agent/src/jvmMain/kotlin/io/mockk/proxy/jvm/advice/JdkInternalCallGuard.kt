@@ -26,7 +26,15 @@ import java.lang.reflect.Method
  * class is active; once the mock is gone the transformed class keeps a cheap pass-through.
  */
 object JdkInternalCallGuard {
-    private val walker = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+    private val walker: StackWalker? =
+        try {
+            StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+        } catch (_: LinkageError) {
+            // StackWalker was added in JDK 9.
+            null
+        } catch (_: SecurityException) {
+            null
+        }
     private val platformClassLoader: ClassLoader? =
         try {
             ClassLoader.getPlatformClassLoader()
@@ -47,7 +55,7 @@ object JdkInternalCallGuard {
         method: Method,
     ): Boolean =
         try {
-            walker.walk { frames ->
+            walker?.walk { frames ->
                 var seenInterceptedMethod = false
                 var callerClassLoader: ClassLoader? = null
                 for (frame in frames) {
@@ -70,7 +78,7 @@ object JdkInternalCallGuard {
                         callerClassLoader == null ||
                             callerClassLoader === platformClassLoader
                     )
-            }
+            } ?: false
         } catch (_: Throwable) {
             // Detection is best-effort: if the stack cannot be inspected, intercept as usual.
             false
