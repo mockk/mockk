@@ -54,8 +54,28 @@ internal class ConstructorCallVerifier(
                 } else {
                     allCalls
                         .mapIndexed { i, args -> "${i + 1}) ${placeholder.cls.toStr()}(${args.joinToString(", ") { it.toStr() }})" }
-                        .joinToString("\n", prefix = "\n\nConstructor calls:\n", postfix = "\n")
+                        .joinToString("\n", prefix = "\n\nConstructor calls:\n", postfix = "\n") +
+                        arityHint(placeholder, allCalls)
                 }
+        }
+
+    /**
+     * A matcher list can only match a recorded call with the same argument count. Constructor
+     * calls record every argument, also the one a caller omitted because it is defaulted, so a
+     * partial matcher list can never match and the listing above shows a call that looks like a
+     * match. When no recorded call even has the matched argument count, point at that with the
+     * same guidance the no-matchers case gives.
+     */
+    private fun arityHint(
+        placeholder: ConstructorCallPlaceholder,
+        allCalls: List<List<Any?>>,
+    ): String =
+        if (placeholder.matchers.isNotEmpty() && allCalls.none { it.size == placeholder.matchers.size }) {
+            "\n\nHint: no recorded constructor call has ${placeholder.matchers.size} argument(s), so a list of " +
+                "${placeholder.matchers.size} matcher(s) cannot match any call. Pass one matcher for each constructor " +
+                "parameter, also for a parameter with a default value; ConstantMatcher(true) accepts any value."
+        } else {
+            ""
         }
 
     private fun callsBoundsMsg(
