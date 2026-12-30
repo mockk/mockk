@@ -3,6 +3,7 @@ package io.mockk.impl.recording
 import io.mockk.core.ValueClassSupport.boxedClass
 import io.mockk.impl.instantiation.AbstractInstantiator
 import io.mockk.impl.instantiation.AnyValueGenerator
+import io.mockk.impl.isJvmInlineValueClass
 import java.util.Random
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.jvm.internal.Reflection
@@ -21,7 +22,7 @@ class JvmSignatureValueGenerator(
         anyValueGeneratorProvider: () -> AnyValueGenerator,
         instantiator: AbstractInstantiator,
     ): T {
-        if (cls.isValue) {
+        if (cls.isJvmInlineValueClass()) {
             return instantiator.instantiateViaInstanceFactoryRegistry(cls) {
                 val valueClass = cls.boxedClass
                 val valueSignature = signatureValue(valueClass, anyValueGeneratorProvider, instantiator)
@@ -81,7 +82,7 @@ class JvmSignatureValueGenerator(
             else ->
                 if (cls.isSealed) {
                     cls.sealedSubclasses.firstNotNullOfOrNull {
-                        if (it.isValue) {
+                        if (it.isJvmInlineValueClass()) {
                             sealedValueClassSignature(it, anyValueGeneratorProvider, instantiator)
                         } else {
                             instantiate(it, anyValueGeneratorProvider, instantiator)

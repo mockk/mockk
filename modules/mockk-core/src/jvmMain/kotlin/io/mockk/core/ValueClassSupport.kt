@@ -5,6 +5,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.Continuation
+import kotlin.jvm.JvmInline
 import kotlin.jvm.internal.Reflection
 import kotlin.reflect.KClass
 import kotlin.reflect.KDeclarationContainer
@@ -488,14 +489,20 @@ actual object ValueClassSupport {
             }
 
     /**
-     * Returns `true` if calling [KClass.isValue] is safe.
+     * Returns `true` for a `@JvmInline` **`value class`** whose unboxing is safe.
+     *
+     * Only an `@JvmInline` value class carries the synthetic `unbox-impl`/`box-impl` members
+     * this object relies on. Kotlin 2.5 "full" value classes (no annotation, several properties)
+     * also report `isValue = true`, but they compile to regular classes and must be handled
+     * as such (issue #1788). Checking the annotation first also avoids the
+     * [KClass.isValue] metadata read for every plain class.
      *
      * (In some instances [KClass.isValue] can throw an exception.)
      */
     private val <T : Any> KClass<T>.isValue_safe: Boolean
         get() =
             try {
-                this.isValue
+                this.java.isAnnotationPresent(JvmInline::class.java) && this.isValue
             } catch (_: KotlinReflectionInternalError) {
                 false
             } catch (_: UnsupportedOperationException) {

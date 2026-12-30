@@ -6,6 +6,7 @@ import io.mockk.impl.instantiation.AbstractInstantiator
 import io.mockk.impl.instantiation.AnyValueGenerator
 import io.mockk.impl.instantiation.CommonInstanceFactoryRegistry
 import io.mockk.impl.instantiation.JvmInstantiator
+import io.mockk.impl.isJvmInlineValueClass
 import io.mockk.impl.recording.JvmSignatureValueGenerator.Companion.MAX_NANOS_IN_MILLIS
 import io.mockk.proxy.MockKAgentLogger
 import io.mockk.proxy.jvm.ObjenesisInstantiator
@@ -236,6 +237,31 @@ class JvmSignatureValueGeneratorTest {
         assertNotNull(
             InternalPlatform.packRef(instance),
             "packRef for value class with null inner value must not return null",
+        )
+    }
+
+    // https://github.com/mockk/mockk/issues/1788
+    @Test
+    fun `value class detection follows the JvmInline annotation`() {
+        assertTrue(
+            NullableInnerValueClass::class.isJvmInlineValueClass(),
+            "A @JvmInline value class must be detected as a value class",
+        )
+        assertTrue(
+            SealedLongId::class.isJvmInlineValueClass(),
+            "A @JvmInline value class must be detected as a value class",
+        )
+        assertTrue(
+            Result::class.isJvmInlineValueClass(),
+            "kotlin.Result is a @JvmInline value class",
+        )
+        assertFalse(
+            String::class.isJvmInlineValueClass(),
+            "A plain class must not be treated as a value class",
+        )
+        assertFalse(
+            SealedValueClassId::class.isJvmInlineValueClass(),
+            "An interface must not be treated as a value class",
         )
     }
 
