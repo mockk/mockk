@@ -329,7 +329,7 @@ actual object InternalPlatformDsl {
         cls: KClass<*>,
         arg: Any,
     ): T {
-        return if (cls.isValue) {
+        return if (cls.isJvmInlineValueClass()) {
             if (cls.isInstance(arg)) return arg as T
 
             val constructor = cls.primaryConstructor!!.apply { isAccessible = true }
@@ -353,7 +353,7 @@ actual object InternalPlatformDsl {
     }
 
     internal actual fun boxNullPayload(cls: KClass<*>): Any? {
-        if (!cls.isValue) return null
+        if (!cls.isJvmInlineValueClass()) return null
         val constructor = cls.primaryConstructor ?: return null
         val type = constructor.parameters.singleOrNull()?.type ?: return null
         val value =
@@ -405,3 +405,8 @@ class JvmCoroutineCall<T>(
             throw ex.targetException
         }
 }
+
+// Only an @JvmInline value class carries the synthetic unbox/box members the boxing helpers
+// rely on. Kotlin 2.5 "full" value classes report isValue = true but compile to regular
+// classes and must be handled as such (issue #1788).
+private fun KClass<*>.isJvmInlineValueClass(): Boolean = java.isAnnotationPresent(JvmInline::class.java) && isValue
