@@ -29,8 +29,11 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.lang.reflect.Parameter
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
+import kotlin.reflect.KParameter
+import kotlin.reflect.KVisibility
 import kotlin.reflect.full.valueParameters
-import kotlin.reflect.jvm.javaConstructor
+import kotlin.reflect.jvm.jvmErasure
 import kotlin.reflect.jvm.kotlinFunction
 
 /**
@@ -103,17 +106,14 @@ class MockKExtension :
     ): Any {
         val resolved = mutableListOf<Any>()
         return try {
-            val ctor = type.constructors.first()
-            val args =
-                ctor.javaConstructor
-                    ?.parameters
-                    ?.mapIndexed { index, parameter ->
-                        extensionContext
-                            .findParameterValue(parameter.type.kotlin, ctor.parameters.getOrNull(index)?.name)
-                            ?.also { resolved += it }
-                    }?.toTypedArray()
-                    ?: emptyArray()
-            ctor.call(*args)
+            val ctor = type.findMatchingConstructor(extensionContext)
+            val args = mutableMapOf<KParameter, Any?>()
+            for (parameter in ctor.parameters) {
+                val value = extensionContext.findParameterValue(parameter.type.jvmErasure, parameter.name)
+                if (value != null) resolved += value
+                if (value != null || !parameter.isOptional) args[parameter] = value
+            }
+            ctor.callBy(args)
         } catch (ex: InvocationTargetException) {
             // Current JUnit5 implementation resolves test constructor parameters one-by-one in order of declaration.
             // This means that any parameter can only access preceding arguments and only those can be used to
@@ -127,6 +127,20 @@ class MockKExtension :
             )
         }
     }
+
+    /**
+     * Finds the constructor with the most parameters that can all be resolved or have a default value,
+     * like `@InjectMockKs` does for a property.
+     */
+    private fun <T : Any> KClass<T>.findMatchingConstructor(extensionContext: ExtensionContext): KFunction<T> =
+        constructors
+            .filter { it.visibility != KVisibility.PRIVATE }
+            .sortedByDescending { it.parameters.size }
+            .firstOrNull { ctor ->
+                ctor.parameters.all {
+                    it.isOptional || extensionContext.findParameterValue(it.type.jvmErasure, it.name) != null
+                }
+            } ?: constructors.first()
 
     /**
      * Remembers [value] for the parameters resolved after it. The store of a test method is discarded after the test
