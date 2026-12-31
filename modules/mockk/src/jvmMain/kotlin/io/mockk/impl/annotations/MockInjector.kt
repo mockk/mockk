@@ -3,7 +3,7 @@ package io.mockk.impl.annotations
 import io.mockk.MockKException
 import io.mockk.impl.annotations.InjectionHelpers.allMemberProperties
 import io.mockk.impl.annotations.InjectionHelpers.getAnyIfLateNull
-import io.mockk.impl.annotations.InjectionHelpers.getListElementType
+import io.mockk.impl.annotations.InjectionHelpers.getKClass
 import io.mockk.impl.annotations.InjectionHelpers.isListType
 import io.mockk.impl.annotations.InjectionHelpers.setAny
 import io.mockk.impl.annotations.InjectionHelpers.setImmutableAny
@@ -13,8 +13,11 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
+import kotlin.reflect.KType
 import kotlin.reflect.full.isSubclassOf
+import kotlin.reflect.full.isSubtypeOf
 import kotlin.reflect.full.valueParameters
+import kotlin.reflect.full.withNullability
 
 class MockInjector(
     val mockHolder: Any,
@@ -51,7 +54,7 @@ class MockInjector(
 
             val newValue =
                 lookupValueByName(property.name, property.returnType.classifier)
-                    ?: lookupValueByType(property.returnType.classifier)
+                    ?: lookupValueByType(property.returnType)
                     ?: return@forEach
 
             if (injectImmutable && !isMutable) {
@@ -78,14 +81,14 @@ class MockInjector(
     private fun matchParameter(param: KParameter): Any? =
         lookupValueByName(param.name, param.type.classifier)
             ?: lookupListValues(param)
-            ?: lookupValueByType(param.type.classifier)
+            ?: lookupValueByType(param.type)
             ?: if (param.isOptional) null else throw MockKException("Parameter unmatched: $param")
 
     private fun tryMatchingParameters(parameters: List<KParameter>): Boolean =
         parameters.all { param ->
             lookupValueByName(param.name, param.type.classifier) != null ||
                 lookupListValues(param) != null ||
-                lookupValueByType(param.type.classifier) != null ||
+                lookupValueByType(param.type) != null ||
                 param.isOptional
         }
 
@@ -104,17 +107,22 @@ class MockInjector(
             ?.getAnyIfLateNull(mockHolder)
     }
 
-    private fun lookupValueByType(type: KClassifier?): Any? {
-        if (type == null) return null
-        if (type !is KClass<*>) return null
+    private fun lookupValueByType(type: KType): Any? {
         if (!lookupType.byType) return null
 
-        return mockHolder::class
-            .allMemberProperties()
-            .asSequence()
-            .filter { isMatchingType(it, type) }
-            .firstNotNullOfOrNull { it.getAnyIfLateNull(mockHolder) }
+        val (sameArguments, others) = lookupPropertiesByType(type)
+        return (sameArguments + others).firstNotNullOfOrNull { it.getAnyIfLateNull(mockHolder) }
     }
+
+    /**
+     * Properties of the class of [type], split by whether their type arguments fit too: `Repo<User>` and `Repo<Order>`
+     * have the same class. The others are still of use, e.g. for a parameter of type `Repo<T>`.
+     */
+    private fun lookupPropertiesByType(type: KType) =
+        mockHolder::class
+            .allMemberProperties()
+            .filter { property -> type.getKClass()?.let { isMatchingType(property, it) } ?: false }
+            .partition { it.returnType.isSubtypeOf(type.withNullability(true)) }
 
     private fun isMatchingType(
         it: KProperty1<*, *>,
@@ -132,15 +140,15 @@ class MockInjector(
         if (!isListType(param.type.classifier)) return null
         if (!lookupType.byType) return null
 
-        val elementType = getListElementType(param.type) ?: return null
+        val elementType =
+            param.type.arguments
+                .firstOrNull()
+                ?.type ?: return null
 
-        val mocks =
-            mockHolder::class
-                .allMemberProperties()
-                .filter { isMatchingType(it, elementType) }
-                .mapNotNull { it.getAnyIfLateNull(mockHolder) }
-
-        return mocks.takeIf { it.isNotEmpty() }
+        val (sameArguments, others) = lookupPropertiesByType(elementType)
+        return sequenceOf(sameArguments, others)
+            .map { properties -> properties.mapNotNull { it.getAnyIfLateNull(mockHolder) } }
+            .firstOrNull { it.isNotEmpty() }
     }
 
     private fun <R> KFunction<R>.constructorToStr(): String {
@@ -154,7 +162,7 @@ class MockInjector(
     private fun lookupToStr(param: KParameter): String =
         (
             lookupValueByName(param.name, param.type.classifier)
-                ?: lookupValueByType(param.type.classifier)
+                ?: lookupValueByType(param.type)
                 ?: "<not able to lookup>"
         ).toString()
 }

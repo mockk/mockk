@@ -580,6 +580,72 @@ class MockInjectorTest {
         assertSame(declaration.obj, instance.property)
     }
 
+    interface Repo<T>
+
+    @Test
+    fun constructorInjectionByTypeTellsTypeArgumentsApart() {
+        class InjectTarget(
+            val numbers: Repo<Int>,
+            val texts: Repo<out CharSequence>,
+            val allTexts: List<Repo<String>>,
+            val all: List<Repo<*>>,
+        )
+
+        class InjectDeclaration {
+            val first = mockk<Repo<String>>()
+            val second: Repo<Int>? = mockk<Repo<Int>>()
+        }
+
+        val declaration = InjectDeclaration()
+
+        val instance = inject(InjectTarget::class, InjectionLookupType.BOTH, declaration)
+
+        assertSame(declaration.second, instance.numbers)
+        assertSame(declaration.first, instance.texts)
+        assertEquals(1, instance.allTexts.size)
+        assertSame(declaration.first, instance.allTexts[0])
+        assertEquals(2, instance.all.size)
+    }
+
+    @Test
+    fun propertyInjectionByTypeTellsTypeArgumentsApart() {
+        class InjectTarget {
+            lateinit var numbers: Repo<Int>
+            lateinit var texts: Repo<String>
+        }
+
+        class InjectDeclaration {
+            val first = mockk<Repo<String>>()
+            val second = mockk<Repo<Int>>()
+        }
+
+        val declaration = InjectDeclaration()
+
+        val instance = inject(InjectTarget::class, InjectionLookupType.BY_TYPE, declaration, propertyInjection = true)
+
+        assertSame(declaration.second, instance.numbers)
+        assertSame(declaration.first, instance.texts)
+    }
+
+    @Test
+    fun constructorInjectionByTypeFallsBackToOtherTypeArguments() {
+        class InjectTarget<T>(
+            val repo: Repo<T>,
+            val repos: List<Repo<T>>,
+        )
+
+        class InjectDeclaration {
+            val mock = mockk<Repo<String>>()
+        }
+
+        val declaration = InjectDeclaration()
+
+        val instance = inject(InjectTarget::class, InjectionLookupType.BY_TYPE, declaration)
+
+        assertSame(declaration.mock, instance.repo)
+        assertEquals(1, instance.repos.size)
+    }
+
     private fun <T : Any> inject(
         typeToCreate: KClass<T>,
         lookupType: InjectionLookupType,
