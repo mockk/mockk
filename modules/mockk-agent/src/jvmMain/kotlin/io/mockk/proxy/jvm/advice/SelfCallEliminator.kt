@@ -9,29 +9,19 @@ internal object SelfCallEliminator {
     fun isSelf(
         self: Any,
         method: Method,
-    ): Boolean = selfCall.get() === self && selfCallMethod.get().let { checkOverride(it, method) || it.bridges(method) }
+    ): Boolean = selfCall.get() === self && selfCallMethod.get().let { checkOverride(it, method) || checkOverride(it.bridged(), method) }
 
-    // A bridge running its own body forwards to the method it bridges, which may take a primitive
-    // where the bridge takes an object, so checkOverride does not see it as the same call.
-    private fun Method.bridges(method: Method): Boolean = isBridge && BridgeMethodResolver.findBridgedMethod(this) == method
+    // A bridge running its own body forwards to the method it bridges, which may in turn call the
+    // methods it overrides.
+    private fun Method.bridged(): Method = if (isBridge) BridgeMethodResolver.findBridgedMethod(this) ?: this else this
 
     private fun checkOverride(
         method1: Method,
         method2: Method,
-    ): Boolean {
-        val namesMatch = method1.name == method2.name
-
-        val parameterTypesMatch =
-            method1.parameterTypes.contentEquals(method2.parameterTypes) ||
-                (
-                    method1.parameterTypes.size == method2.parameterTypes.size &&
-                        method1.parameterTypes.zip(method2.parameterTypes).all { (type1, type2) ->
-                            type1.isAssignableFrom(type2) || type2.isAssignableFrom(type1)
-                        }
-                )
-
-        return namesMatch && parameterTypesMatch
-    }
+    ): Boolean =
+        (method1.name == method2.name && method1.parameterTypes.contentEquals(method2.parameterTypes)) ||
+            OverrideChecker.overrides(method1, method2) ||
+            OverrideChecker.overrides(method2, method1)
 
     inline fun <T> apply(
         self: Any,
