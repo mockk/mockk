@@ -430,8 +430,9 @@ public final class io/mockk/InvocationMatcher {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class io/mockk/InvokeMatcher : io/mockk/EquivalentMatcher, io/mockk/Matcher {
+public final class io/mockk/InvokeMatcher : io/mockk/CapturingMatcher, io/mockk/EquivalentMatcher, io/mockk/Matcher {
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public fun capture (Ljava/lang/Object;)V
 	public fun equivalent ()Lio/mockk/Matcher;
 	public final fun getBlock ()Lkotlin/jvm/functions/Function1;
 	public fun match (Ljava/lang/Object;)Z

@@ -457,21 +457,24 @@ class AllAnyMatcher<T> : Matcher<T> {
 }
 
 /**
- * Invokes lambda
+ * Invokes lambda of a call that matches. Arguments can be matched several times and for calls that
+ * do not match in the end, so the lambda is invoked when the arguments of the matched call are captured.
  */
 class InvokeMatcher<in T : Any>(
     val block: (T) -> Unit,
 ) : Matcher<T>,
+    CapturingMatcher,
     EquivalentMatcher {
     override fun equivalent(): Matcher<Any> = ConstantMatcher(true)
 
-    override fun match(arg: T?): Boolean {
-        if (arg == null) {
-            return true
+    @Suppress("UNCHECKED_CAST")
+    override fun capture(arg: Any?) {
+        if (arg != null) {
+            block(arg as T)
         }
-        block(arg)
-        return true
     }
+
+    override fun match(arg: T?): Boolean = true
 
     override fun toString(): String = "coInvoke()"
 }
