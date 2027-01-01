@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import org.junit.jupiter.api.extension.ExtendWith
+import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
@@ -20,6 +21,17 @@ class MockKExtensionInjectParametersTest {
     class Service(
         val primary: Repository,
         val backup: Repository,
+    )
+
+    class ServiceWithSecondaryConstructor(
+        val repository: Repository,
+    ) {
+        constructor() : this(object : Repository {})
+    }
+
+    class ServiceWithDefaultValue(
+        val repository: Repository,
+        val retries: Int = 3,
     )
 
     @Test
@@ -53,6 +65,27 @@ class MockKExtensionInjectParametersTest {
     ) {
         assertSame(repository, service.primary)
         assertSame(repository, service.backup)
+    }
+
+    @Test
+    @Order(4)
+    fun `the constructor taking the mocks is preferred over a secondary one without them`(
+        @MockK repository: Repository,
+        @InjectMockKs service: ServiceWithSecondaryConstructor,
+        @SpyK spy: ServiceWithSecondaryConstructor,
+    ) {
+        assertSame(repository, service.repository)
+        assertSame(repository, spy.repository)
+    }
+
+    @Test
+    @Order(5)
+    fun `constructor parameters without a mock keep their default value`(
+        @MockK repository: Repository,
+        @InjectMockKs service: ServiceWithDefaultValue,
+    ) {
+        assertSame(repository, service.repository)
+        assertEquals(3, service.retries)
     }
 
     @Nested
